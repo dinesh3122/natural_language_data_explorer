@@ -1,11 +1,12 @@
 # Application architecture
 
-Status: `Phase 3 complete — Phase 4 query service/API next`
+Status: `Phase 4 complete — Phase 5 Streamlit UI next`
 
 The data foundation, provider-neutral query-plan contract, Ollama adapter for
 `llama3:latest`, explicit provider-output JSON Schema, SQLGlot guardrails, and
-the read-only SQLite executor are implemented. Query orchestration, API, UI,
-and evaluation remain planned.
+the read-only SQLite executor are implemented. Query orchestration, API, and
+deterministic answer formatting are implemented. Streamlit UI and evaluation
+remain planned.
 
 ## Design principles
 
@@ -107,17 +108,19 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
 - Ollama receives `QUERY_PLAN_JSON_SCHEMA` through its structured-output
   request. A single bounded repair attempt is opt-in through
   `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` and disabled by default.
-- `src/hmda_explorer/query`: structured-plan guardrails and read-only executor
-  are implemented; prompt construction, orchestration, and answer components
-  remain planned.
-- `src/hmda_explorer/api`: planned health routes and core query route.
+- `src/hmda_explorer/query`: structured-plan guardrails, read-only executor,
+  deterministic answer formatter, and synchronous query service are
+  implemented.
+- `src/hmda_explorer/api`: FastAPI liveness/readiness routes and the core query
+  route are implemented. Authentication is intentionally out of scope for the
+  local demo.
 - `src/hmda_explorer/ui`: planned Streamlit chat and transparent result display.
 - `evals`: frozen cases, metrics, model configuration, and failure reports.
 
 The repository-level `scripts/` directory contains thin CLI wrappers so the
-existing bootstrap and validation commands remain stable. The
-`answer_formatter.py` component is intentionally deferred until the executor's
-verified result contract is implemented.
+existing bootstrap and validation commands remain stable. The API accepts a
+question and optional request ID, then returns the generated SQL, bound
+parameters, assumptions, answer, result rows, and execution metadata.
 
 ### Adding a provider
 
@@ -135,15 +138,15 @@ Capture request ID, provider/model configuration, prompt/schema versions, genera
 
 ## Current-state boundary
 
-Current phase: Phase 3 is complete; Phase 4 is next. Implemented:
+Current phase: Phase 4 is complete; Phase 5 is next. Implemented:
 the `src/hmda_explorer` package layout, data transformation, dictionary
 manifest, schema contract, SQLite bootstrap workflow, database validation,
 provider selection, `.env` configuration, Ollama `llama3:latest` adapter,
 explicit provider-output JSON Schema, SQLGlot AST policy checks, a read-only
-SQLite executor, CLI wrappers, and focused tests. The live smoke test confirms
-structured output but also demonstrates that model SQL is untrusted: the
-observed plan referenced an unknown table and omitted parameters. The next
-boundary is the query service/API router, followed by the result-to-natural-
-language formatter, Streamlit UI, and evaluation harness. Update this section
-whenever one of those boundaries changes.
+SQLite executor, query service, deterministic answer formatter, FastAPI router,
+CLI wrappers, and focused tests. The live smoke test confirms structured output
+but also demonstrates that model SQL is untrusted: the observed plan referenced
+an unknown table and omitted parameters. The next boundary is the Streamlit
+UI, followed by end-to-end hardening and the evaluation harness. Update this
+section whenever one of those boundaries changes.
 

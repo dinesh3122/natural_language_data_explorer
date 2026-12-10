@@ -134,6 +134,27 @@ disallowed.
 Evidence: `src/hmda_explorer/query/guardrails.py`,
 `src/hmda_explorer/query/executor.py`, and the focused guardrail/executor tests.
 
+## D-015 — Use a synchronous FastAPI service with deterministic formatting
+
+Status: `Accepted` · Date: 2026-12-09
+
+Use FastAPI for the local API router and keep the query path synchronous:
+question intake, provider generation, SQL validation, SQLite execution, and
+answer formatting occur in one request. Inject the provider, schema catalog,
+policy, executor, and formatter so the service can be tested without a live
+model. Expose the generated SQL and bound parameters because the dataset is
+public and query transparency is a core product requirement.
+
+The answer formatter summarizes verified execution results deterministically;
+it does not make a second model call or invent facts. The API includes live and
+readiness health checks, but authentication is intentionally out of scope for
+this local take-home demo. Async execution, authentication, and background jobs
+remain possible future extensions if the deployment context changes.
+
+Evidence: `src/hmda_explorer/query/service.py`,
+`src/hmda_explorer/query/answer_formatter.py`,
+`src/hmda_explorer/api/router.py`, and the Phase 4 tests.
+
 ## Recording future decisions
 
 Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.

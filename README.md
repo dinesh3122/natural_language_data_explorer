@@ -6,9 +6,9 @@ The SQLite data foundation, provider-neutral query-plan contract, Ollama
 adapter, explicit provider-output JSON Schema, SQLGlot guardrails, and
 read-only executor are implemented.
 Provider/model selection is configuration-driven via `.env`; copy
-`.env.example` to `.env` to override the defaults. Phase 3 is complete. Query
-orchestration, API, answer formatting, and Streamlit UI are not implemented
-yet.
+`.env.example` to `.env` to override the defaults. Phase 4 is complete. The
+query service, deterministic answer formatter, and FastAPI API are implemented;
+the Streamlit UI is not implemented yet.
 
 The supplied local CSV contains 208,881 2024 applications from Los Angeles and
 Santa Barbara counties. The raw dataset is intentionally not a repository
@@ -27,13 +27,13 @@ Reusable application code lives under `src/hmda_explorer/`:
 - `schema.py`: application-facing schema catalog.
 - `providers/contract.py`: provider-neutral model contract and initial provider
   selection boundary.
-- `query/`: SQLGlot guardrails and read-only executor, with query service and
-  answer components still to come.
-- `api/` and `ui/`: future API and Streamlit integrations.
+- `query/`: SQLGlot guardrails, read-only executor, query service, and answer
+  formatter.
+- `api/`: FastAPI query and health routes. `ui/`: future Streamlit integration.
 
 The files in `scripts/` are thin command-line wrappers around the `src`
-package. The natural-language answer formatter is intentionally not created
-yet; it will be added after the executor and verified result contract exist.
+package. The answer formatter is deterministic and summarizes only verified
+SQLite results; it does not make another model call.
 
 For direct imports from the `src` package, install the project in editable
 mode once:
@@ -81,6 +81,19 @@ subqueries, and window functions, and rejects unsafe statements, identifiers,
 functions, literals, comments, and unbounded results. The executor uses a
 read-only SQLite connection and enforces timeout, row, cell, and truncation
 budgets.
+
+## Run the API
+
+After installing the project in editable mode and bootstrapping the database:
+
+```bash
+uvicorn hmda_explorer.api.router:app --reload
+```
+
+The API exposes `GET /health/live`, `GET /health/ready`, and
+`POST /api/v1/query`. Query responses include the answer, result rows, generated
+SQL, bound parameters, assumptions, and execution metadata. Authentication is
+intentionally not included in this local demo.
 
 Transient provider generation failures receive three retries after the initial
 attempt by default, with exponential backoff. Malformed model output fails

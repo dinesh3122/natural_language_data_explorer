@@ -221,12 +221,20 @@ class ProviderRequest:
             raise ContractError("Provider requests require a non-empty curated schema")
 
     @classmethod
-    def from_catalog(cls, request_id: str, question: str, catalog: Any) -> "ProviderRequest":
+    def from_catalog(
+        cls,
+        request_id: str,
+        question: str,
+        catalog: Any,
+        *,
+        max_result_rows: int = 100,
+    ) -> "ProviderRequest":
         return cls(
             request_id=request_id,
             question=question,
             schema=tuple(catalog.prompt_schema()),
             schema_version=str(catalog.manifest["manifest_version"]),
+            max_result_rows=max_result_rows,
         )
 
 

@@ -1,13 +1,15 @@
 # Implementation roadmap
 
-Status: `Phase 3 complete — Phase 4 is next`
+Status: `Phase 4 complete — Phase 5 is next`
 
-Current phase: `Phase 4 — Query service and API router`
+Current phase: `Phase 5 — Streamlit chat UI`
 
 Phase 1, the SQLite data and semantic-schema foundation, is complete. The
 provider-neutral contract and Ollama adapter are complete and tested. SQLGlot
 guardrails and the read-only SQLite executor are now implemented and tested.
-Query orchestration, API, UI, and evaluation work remain planned.
+The synchronous query service, deterministic answer formatter, and FastAPI
+router are now implemented and tested. Streamlit UI and evaluation work remain
+planned.
 
 The roadmap is ordered by dependency. A phase is complete only when its exit criteria are met and the relevant docs are updated. The first application is implemented before evaluation expansion and model optimization, as requested.
 
@@ -98,18 +100,25 @@ full suite pass (`61 passed`).
 
 ## Phase 4 — Query service and API router
 
-Status: `Next`
+Status: `Complete`
 
 - Orchestrate question intake, provider, validation, execution, and formatting.
-- Add request IDs and structured diagnostics.
-- Add health checks for API, database, schema, and LLM provider.
-- Expose the core query route and stable error response shapes.
+- Add request IDs, generated SQL, bound parameters, result metadata, and safe
+  diagnostics.
+- Add liveness and readiness checks for API, database, schema, and LLM provider.
+- Expose the synchronous `POST /api/v1/query` route and stable error response
+  shapes.
+- Add deterministic answer formatting without using a second model call.
+- Keep authentication out of the local take-home scope.
 
-Exit criteria: the API can answer, clarify, refuse, and report dependency health without leaking prompts, credentials, or internal traces.
+Exit criteria met: the API can answer, clarify, refuse, and report dependency
+health without leaking prompts, credentials, or internal traces. The Phase 4
+suite and full suite pass (`73 passed`). A live readiness check correctly
+reports `503` when the configured Ollama service is unavailable.
 
 ## Phase 5 — Streamlit chat UI
 
-Status: `Planned`
+Status: `Next`
 
 - Build a simple chat experience over the API/query service.
 - Show question, answer, result table, generated SQL, and status/limitations.
