@@ -188,6 +188,26 @@ accompanying SQL, does not relax the `QueryPlan` contract generally, and leaves
 all other semantic or schema failures as `QueryPlanValidationError`. The
 clarification behavior is covered by an Ollama adapter regression test.
 
+## D-018 — Run deterministic preflight before provider generation
+
+Status: `Accepted` · Date: 2026-12-09
+
+Run a narrow, metadata-driven preflight layer before schema retrieval or Ollama.
+The layer checks the known dataset scope, unsupported month/date granularity,
+ambiguous field-specific statuses such as “exempt,” and range-average
+interpretations. It returns a structured clarification without calling the
+provider or executor when the question cannot be safely interpreted.
+
+Preflight rules are intentionally conservative and versioned. They do not
+attempt general natural-language understanding, generate SQL, or replace the
+full provider and SQL validation layers. The full schema remains the source of
+truth; the preflight layer only prevents avoidable model calls and clarifies
+known dataset limitations.
+
+Evidence: `src/hmda_explorer/query/preflight.py`,
+`src/hmda_explorer/query/preflight_rules.py`, and the preflight/query-service
+tests.
+
 ## Recording future decisions
 
 Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.

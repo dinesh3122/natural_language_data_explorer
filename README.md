@@ -28,7 +28,7 @@ Reusable application code lives under `src/hmda_explorer/`:
 - `providers/contract.py`: provider-neutral model contract and initial provider
   selection boundary.
 - `query/`: SQLGlot guardrails, read-only executor, query service, and answer
-  formatter.
+  formatter, plus deterministic preflight checks before provider calls.
 - `api/`: FastAPI query and health routes. `ui/`: Streamlit chat client and
   rendering helpers.
 
@@ -95,6 +95,10 @@ The API exposes `GET /health/live`, `GET /health/ready`, and
 `POST /api/v1/query`. Query responses include the answer, result rows, generated
 SQL, bound parameters, assumptions, and execution metadata. Authentication is
 intentionally not included in this local demo.
+
+Known unsupported or ambiguous questions can receive a clarification before
+Ollama is called. For example, month-level questions are clarified because the
+dataset contains annual 2024 records but no application month field.
 
 ## Run the Streamlit UI
 

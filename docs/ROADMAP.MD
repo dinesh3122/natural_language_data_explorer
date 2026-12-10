@@ -136,18 +136,21 @@ and bound parameters. UI/client tests and the full suite pass (`80 passed`).
 
 ## Phase 6 — End-to-end hardening
 
-Status: `Next`
+Status: `In progress — deterministic preflight implemented`
 
 - Test the full path with representative aggregations, groupings, filters, nulls, coded values, ranges, ambiguity, nonexistent fields, and unsupported requests.
 - Verify logs and diagnostics are useful but do not contain secrets or unnecessary raw data.
 - Add regression coverage for ambiguous questions whose provider output mixes
   query fields with clarification text.
-- Keep provider prompts within the configured model context using deterministic
-  preflight checks and hybrid schema retrieval.
+- Run deterministic preflight checks before schema retrieval or provider calls.
+  The implemented rules cover unsupported years/counties/month granularity,
+  ambiguous status terms, and range-average interpretation.
+- Keep provider prompts within the configured model context using hybrid schema
+  retrieval; this remains pending.
 - Document setup, model choice, limitations, demo flow, and known failures.
 - Review architecture and decision records against the implementation.
 
-Exit criteria: reproducible local run and a focused test suite pass; README and living docs accurately describe the current release.
+Exit criteria: reproducible local run and a focused test suite pass; README and living docs accurately describe the current release. Current suite: `89 passed`.
 
 ## Phase 7 — Evaluation dataset and baseline
 

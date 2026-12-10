@@ -46,7 +46,20 @@ class StubProvider(LLMProvider):
 
 
 class FakeCatalog:
-    manifest = {"manifest_version": "test"}
+    manifest = {
+        "manifest_version": "test",
+        "scope": {
+            "activity_year": 2024,
+            "counties": [
+                {"fips": "06037", "name": "Los Angeles County"},
+                {"fips": "06083", "name": "Santa Barbara County"},
+            ],
+        },
+        "companion_scope": {
+            "range_fields": {},
+            "value_status_fields": [],
+        },
+    }
     queryable_columns = ("row_id", "county_name", "amount")
 
     def prompt_schema(self):
@@ -133,6 +146,23 @@ def test_query_service_returns_bound_parameters(tmp_path):
 
     assert response.parameters == {"county": "Los Angeles County"}
     assert response.rows == (("Los Angeles County",),)
+
+
+def test_query_service_preflight_returns_clarification_without_calling_provider(
+    tmp_path,
+):
+    service, provider = make_service(
+        tmp_path,
+        QueryPlan(kind="query", sql="SELECT 1"),
+    )
+
+    response = service.run("How many exemptions were there in August?")
+
+    assert response.kind == "clarification"
+    assert response.sql is None
+    assert response.parameters == {}
+    assert "application month" in response.clarification
+    assert provider.requests == []
 
 
 @pytest.mark.parametrize("kind", ["clarification", "refusal"])

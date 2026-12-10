@@ -64,12 +64,21 @@ This is preferable to one generic schema query because it makes the important di
 ## Query lifecycle
 
 1. The API creates a request ID and checks request size and service health.
-2. The query service supplies the provider with the question, SQLite dialect, data coverage, semantic schema, status semantics, allowed operations, and a small approved example set.
-3. The provider returns a structured query plan, a clarification request, or a safe refusal. It never executes SQL.
-4. The validator parses the plan, validates identifiers and operations, checks parameters and limits, and returns an inspectable decision.
-5. The executor runs only validated, parameterized SQL against a read-only connection with timeout and result budgets.
-6. The answer formatter summarizes only returned values, includes the result table and SQL, and reports empty results or limitations plainly.
-7. The UI and evaluation harness display or record the same structured result.
+2. The query service runs deterministic preflight checks for dataset scope,
+   unsupported time granularity, ambiguous status terms, and range semantics.
+   A clarification response stops the request before the provider is called.
+3. The query service supplies the provider with the question, SQLite dialect,
+   data coverage, semantic schema, status semantics, allowed operations, and a
+   small approved example set.
+4. The provider returns a structured query plan, a clarification request, or a
+   safe refusal. It never executes SQL.
+5. The validator parses the plan, validates identifiers and operations, checks
+   parameters and limits, and returns an inspectable decision.
+6. The executor runs only validated, parameterized SQL against a read-only
+   connection with timeout and result budgets.
+7. The answer formatter summarizes only returned values, includes the result
+   table and SQL, and reports empty results or limitations plainly.
+8. The UI and evaluation harness display or record the same structured result.
 
 ## Guardrails and trust boundaries
 
@@ -117,8 +126,8 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
   discarding the accompanying SQL and parameters. Other invalid model output
   remains a `QueryPlanValidationError`.
 - `src/hmda_explorer/query`: structured-plan guardrails, read-only executor,
-  deterministic answer formatter, and synchronous query service are
-  implemented.
+  deterministic answer formatter, preflight checks, and synchronous query
+  service are implemented. Hybrid schema retrieval remains planned.
 - `src/hmda_explorer/api`: FastAPI liveness/readiness routes and the core query
   route are implemented. Authentication is intentionally out of scope for the
   local demo.

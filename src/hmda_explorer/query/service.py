@@ -19,6 +19,7 @@ from ..providers.contract import (
 from .answer_formatter import AnswerFormatter
 from .executor import ExecutionResult, ReadOnlyExecutor
 from .guardrails import GuardrailPolicy, validate_query_plan
+from .preflight import PreflightChecker
 
 
 class QueryServiceInputError(ValueError):
@@ -60,6 +61,7 @@ class QueryService:
         executor: ReadOnlyExecutor,
         guardrail_policy: GuardrailPolicy | None = None,
         answer_formatter: AnswerFormatter | None = None,
+        preflight_checker: PreflightChecker | None = None,
         max_result_rows: int = 100,
         max_question_length: int = 2_000,
     ):
@@ -73,12 +75,22 @@ class QueryService:
             max_rows=max_result_rows,
         )
         self.answer_formatter = answer_formatter or AnswerFormatter()
+        self.preflight_checker = preflight_checker or PreflightChecker(catalog)
         self.max_result_rows = max_result_rows
         self.max_question_length = max_question_length
 
     def run(self, question: str, *, request_id: str | None = None) -> QueryServiceResponse:
         question = self._validate_question(question)
         request_id = self._request_id(request_id)
+        preflight = self.preflight_checker.check(question)
+        if preflight.decision == "clarification":
+            return QueryServiceResponse(
+                request_id=request_id,
+                question=question,
+                kind="clarification",
+                answer=preflight.clarification,
+                clarification=preflight.clarification,
+            )
         provider_request = ProviderRequest.from_catalog(
             request_id=request_id,
             question=question,
