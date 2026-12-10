@@ -46,6 +46,8 @@ Completed:
 - Add malformed-output and unavailable-provider handling at the adapter
   boundary.
 - Apply the shared three-retry generation policy to every provider adapter.
+- Keep generation failures (`ProviderError`) distinct from invalid plans
+  (`QueryPlanValidationError`) so only generation failures are retried.
 - Run a live smoke test that produces a structured plan when Ollama is
   available.
 
@@ -55,10 +57,27 @@ Exit criteria: provider tests run without a live model using fixtures, and a liv
 
 Status: `Planned`
 
+### Provider-output hardening
+
+- Replace Ollama's generic `format: "json"` request with an explicit JSON
+  Schema.
+- Require `kind` to be `query`, `clarification`, or `refusal`.
+- Require `sql` to be a string or null, `parameters` to be an object of scalar
+  values, `assumptions` to be an array of strings, and `clarification` and
+  `refusal_reason` to be strings or null.
+- Reject additional properties and malformed field types at the provider
+  boundary.
+- Keep `QueryPlan` validation after JSON-schema validation because valid JSON
+  structure does not guarantee valid or safe SQL.
+
+### SQL guardrails and execution
+
 - Parse SQL structurally and enforce the approved `SELECT` grammar.
 - Allowlist tables, columns, functions, joins, grouping, ordering, and limits.
 - Require parameterization for values and reject interpolation of user text.
-- Reject writes, DDL, multiple statements, unsafe functions, unknown fields, comments/obfuscation bypasses, malformed SQL, and unbounded results.
+- Reject writes, DDL, multiple statements, unsafe functions, unknown tables or
+  columns, missing or unused parameters, comments/obfuscation bypasses,
+  malformed SQL, and unbounded results.
 - Add timeout, row, cell, and answer-size budgets.
 - Execute only validated SQL through a read-only SQLite connection.
 - Return safe, actionable rejection reasons.

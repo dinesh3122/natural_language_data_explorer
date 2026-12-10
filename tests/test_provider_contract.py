@@ -8,6 +8,7 @@ from hmda_explorer.providers.contract import (
     ProviderRequest,
     ProviderResult,
     QueryPlan,
+    QueryPlanValidationError,
     RetryingProvider,
 )
 from hmda_explorer.schema import load_schema
@@ -49,7 +50,7 @@ def test_query_plan_round_trips_a_safe_structured_query():
     ],
 )
 def test_query_plan_rejects_invalid_shapes(mapping):
-    with pytest.raises(ContractError):
+    with pytest.raises(QueryPlanValidationError):
         QueryPlan.from_mapping(mapping)
 
 

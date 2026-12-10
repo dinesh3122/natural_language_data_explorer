@@ -10,13 +10,13 @@ from urllib.request import Request, urlopen
 
 from ..config import ProviderSettings
 from .contract import (
-    ContractError,
     LLMProvider,
     ProviderError,
     ProviderHealth,
     ProviderRequest,
     ProviderResult,
     QueryPlan,
+    QueryPlanValidationError,
 )
 
 
@@ -98,7 +98,7 @@ Curated schema JSON: {schema}
     def _normalize_output(output: Any) -> dict[str, Any]:
         """Normalize harmless JSON-shape drift before strict contract validation."""
         if not isinstance(output, dict):
-            raise ProviderError("Ollama model output was not a JSON object")
+            raise QueryPlanValidationError("Ollama model output was not a JSON object")
         normalized = dict(output)
 
         # Llama-family prompts sometimes use ``query`` for the SQL string.
@@ -136,10 +136,7 @@ Curated schema JSON: {schema}
             output = json.loads(raw_output)
         except json.JSONDecodeError as exc:
             raise ProviderError("Ollama model output was not valid JSON") from exc
-        try:
-            plan = QueryPlan.from_mapping(self._normalize_output(output))
-        except (ContractError, TypeError) as exc:
-            raise ProviderError("Ollama model output violated the query-plan contract") from exc
+        plan = QueryPlan.from_mapping(self._normalize_output(output))
 
         usage = {
             key: value

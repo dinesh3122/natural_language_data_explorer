@@ -3,7 +3,7 @@ import json
 import pytest
 
 from hmda_explorer.config import ProviderSettings
-from hmda_explorer.providers.contract import ProviderRequest
+from hmda_explorer.providers.contract import ProviderRequest, QueryPlanValidationError
 from hmda_explorer.providers.ollama import OllamaProvider, ProviderError
 from hmda_explorer.schema import load_schema
 
@@ -66,6 +66,28 @@ def test_ollama_generate_rejects_malformed_model_output(monkeypatch):
     )
 
     with pytest.raises(ProviderError, match="valid JSON"):
+        instance.generate(request())
+
+
+def test_ollama_generate_surfaces_query_plan_validation_errors(monkeypatch):
+    instance = provider()
+    monkeypatch.setattr(
+        instance,
+        "_request_json",
+        lambda *args, **kwargs: {
+            "response": json.dumps(
+                {
+                    "kind": "query",
+                    "sql": "SELECT 1",
+                    "parameters": [],
+                    "assumptions": [],
+                    "unexpected": "field",
+                }
+            )
+        },
+    )
+
+    with pytest.raises(QueryPlanValidationError):
         instance.generate(request())
 
 

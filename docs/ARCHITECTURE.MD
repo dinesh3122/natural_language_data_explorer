@@ -90,6 +90,9 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
   The selector wraps every adapter in `RetryingProvider`, which performs three
   retries after the initial generation attempt by default. Health checks remain
   single-pass so dependency outages are reported promptly.
+- Provider transport/generation failures raise `ProviderError` and are eligible
+  for retry. Invalid structured output raises `QueryPlanValidationError` and
+  is surfaced without retrying a deterministic validation failure.
 - `src/hmda_explorer/query`: planned prompt construction, structured plan,
   guardrails, executor, and answer components.
 - `src/hmda_explorer/api`: planned health routes and core query route.

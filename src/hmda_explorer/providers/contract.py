@@ -21,6 +21,10 @@ class ContractError(ValueError):
     """Raised when a provider request or response violates the contract."""
 
 
+class QueryPlanValidationError(ContractError):
+    """Raised when provider output cannot form a valid query plan."""
+
+
 class ProviderError(RuntimeError):
     """Raised when a provider cannot produce a result."""
 
@@ -43,36 +47,58 @@ class QueryPlan:
     refusal_reason: str | None = None
 
     def __post_init__(self) -> None:
-        if self.kind not in {"query", "clarification", "refusal"}:
-            raise ContractError(f"Unsupported query-plan kind: {self.kind!r}")
+        if not isinstance(self.kind, str) or self.kind not in {
+            "query",
+            "clarification",
+            "refusal",
+        }:
+            raise QueryPlanValidationError(
+                f"Unsupported query-plan kind: {self.kind!r}"
+            )
         if any(not isinstance(key, str) or not key for key in self.parameters):
-            raise ContractError("Query parameters must have non-empty string names")
+            raise QueryPlanValidationError(
+                "Query parameters must have non-empty string names"
+            )
         for value in self.parameters.values():
             if not isinstance(value, (str, int, float, bool)) and value is not None:
-                raise ContractError("Query parameters must be scalar JSON values")
+                raise QueryPlanValidationError(
+                    "Query parameters must be scalar JSON values"
+                )
         if any(not isinstance(item, str) or not item.strip() for item in self.assumptions):
-            raise ContractError("Query assumptions must be non-empty strings")
+            raise QueryPlanValidationError(
+                "Query assumptions must be non-empty strings"
+            )
 
         if self.kind == "query":
             if not self.sql or not self.sql.strip():
-                raise ContractError("A query plan requires SQL")
+                raise QueryPlanValidationError("A query plan requires SQL")
             if self.clarification or self.refusal_reason:
-                raise ContractError("A query plan cannot include clarification/refusal text")
+                raise QueryPlanValidationError(
+                    "A query plan cannot include clarification/refusal text"
+                )
         elif self.kind == "clarification":
             if not self.clarification or not self.clarification.strip():
-                raise ContractError("A clarification plan requires clarification text")
+                raise QueryPlanValidationError(
+                    "A clarification plan requires clarification text"
+                )
             if self.sql or self.parameters or self.refusal_reason:
-                raise ContractError("A clarification plan cannot include SQL, parameters, or refusal text")
+                raise QueryPlanValidationError(
+                    "A clarification plan cannot include SQL, parameters, or refusal text"
+                )
         elif self.kind == "refusal":
             if not self.refusal_reason or not self.refusal_reason.strip():
-                raise ContractError("A refusal plan requires a refusal reason")
+                raise QueryPlanValidationError(
+                    "A refusal plan requires a refusal reason"
+                )
             if self.sql or self.parameters or self.clarification:
-                raise ContractError("A refusal plan cannot include SQL, parameters, or clarification text")
+                raise QueryPlanValidationError(
+                    "A refusal plan cannot include SQL, parameters, or clarification text"
+                )
 
     @classmethod
     def from_mapping(cls, mapping: Mapping[str, Any]) -> "QueryPlan":
         if not isinstance(mapping, Mapping):
-            raise ContractError("Query plan must be a JSON object")
+            raise QueryPlanValidationError("Query plan must be a JSON object")
         allowed = {
             "kind",
             "sql",
@@ -83,15 +109,17 @@ class QueryPlan:
         }
         unknown = set(mapping) - allowed
         if unknown:
-            raise ContractError(f"Unknown query-plan fields: {sorted(unknown)}")
+            raise QueryPlanValidationError(
+                f"Unknown query-plan fields: {sorted(unknown)}"
+            )
 
         kind = mapping.get("kind")
         parameters = mapping.get("parameters", {})
         assumptions = mapping.get("assumptions", [])
         if not isinstance(parameters, Mapping):
-            raise ContractError("Query-plan parameters must be an object")
+            raise QueryPlanValidationError("Query-plan parameters must be an object")
         if not isinstance(assumptions, (list, tuple)):
-            raise ContractError("Query-plan assumptions must be an array")
+            raise QueryPlanValidationError("Query-plan assumptions must be an array")
         return cls(
             kind=kind,
             sql=mapping.get("sql"),

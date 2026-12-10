@@ -84,6 +84,16 @@ This keeps retry behavior consistent across providers and prevents each adapter
 from implementing a different policy. SQL validation remains downstream and is
 not bypassed by retries.
 
+## D-012 — Separate generation errors from query-plan validation errors
+
+Status: `Accepted` · Date: 2026-12-09
+
+Provider transport or generation failures use `ProviderError` and may be
+retried by the shared retry wrapper. Invalid provider output uses the more
+specific `QueryPlanValidationError` and is not retried as though the provider
+were unavailable. This preserves the distinction between “the model could not
+respond” and “the model responded with an invalid contract.”
+
 ## Recording future decisions
 
 Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.
