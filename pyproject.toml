@@ -7,6 +7,10 @@ name = "hmda-natural-language-data-explorer"
 version = "0.1.0"
 description = "A trustworthy natural-language explorer for a local HMDA subset"
 requires-python = ">=3.11"
+dependencies = [
+    "jsonschema>=4,<5",
+    "sqlglot>=30,<31",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

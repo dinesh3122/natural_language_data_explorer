@@ -37,6 +37,7 @@ def test_dotenv_settings_are_loaded_and_process_environment_wins(tmp_path: Path)
     assert settings.timeout_seconds == 12
     assert settings.temperature == 0.2
     assert settings.max_retries == 3
+    assert settings.repair_attempts == 0
 
 
 def test_default_settings_use_llama3_without_a_dotenv_file(tmp_path: Path):

@@ -23,6 +23,7 @@ DEFAULT_PROVIDER_TIMEOUT_SECONDS = 60.0
 DEFAULT_TEMPERATURE = 0.0
 DEFAULT_PROVIDER_RETRIES = 3
 DEFAULT_PROVIDER_RETRY_BACKOFF_SECONDS = 0.25
+DEFAULT_PROVIDER_REPAIR_ATTEMPTS = 0
 DEFAULT_DOTENV_PATH = PROJECT_ROOT / ".env"
 
 
@@ -41,6 +42,7 @@ class ProviderSettings:
     temperature: float = DEFAULT_TEMPERATURE
     max_retries: int = DEFAULT_PROVIDER_RETRIES
     retry_backoff_seconds: float = DEFAULT_PROVIDER_RETRY_BACKOFF_SECONDS
+    repair_attempts: int = DEFAULT_PROVIDER_REPAIR_ATTEMPTS
 
     def __post_init__(self) -> None:
         if not isinstance(self.provider, str) or not isinstance(self.model, str):
@@ -65,6 +67,10 @@ class ProviderSettings:
         if self.retry_backoff_seconds < 0:
             raise ProviderConfigurationError(
                 "HMDA_PROVIDER_RETRY_BACKOFF_SECONDS cannot be negative"
+            )
+        if self.repair_attempts not in {0, 1}:
+            raise ProviderConfigurationError(
+                "HMDA_PROVIDER_REPAIR_ATTEMPTS must be 0 or 1"
             )
 
 
@@ -136,6 +142,14 @@ def load_provider_settings(
                 str(DEFAULT_PROVIDER_RETRY_BACKOFF_SECONDS),
             )
         )
+        repair_attempts = int(
+            _setting(
+                environment,
+                dotenv,
+                "HMDA_PROVIDER_REPAIR_ATTEMPTS",
+                str(DEFAULT_PROVIDER_REPAIR_ATTEMPTS),
+            )
+        )
     except ValueError as exc:
         raise ProviderConfigurationError(
             "Provider numeric settings must be valid numbers"
@@ -151,4 +165,5 @@ def load_provider_settings(
         temperature=temperature,
         max_retries=retries,
         retry_backoff_seconds=retry_backoff,
+        repair_attempts=repair_attempts,
     )

@@ -95,8 +95,23 @@ Malformed JSON/model output and structurally invalid plans use
 `ProviderConfigurationError`. These are not retried as though the provider
 were unavailable. This preserves the distinction between “the provider could
 not respond,” “the model responded with invalid output,” and “configuration is
-invalid.” A bounded JSON-repair attempt remains an optional future enhancement
-and is not part of the default path.
+invalid.” A bounded JSON-repair attempt is available only when explicitly
+enabled and is disabled by default.
+
+## D-013 — Enforce a versioned JSON Schema at the provider boundary
+
+Status: `Accepted` · Date: 2026-12-09
+
+Use one explicit `QUERY_PLAN_JSON_SCHEMA` for Ollama's structured-output
+request and for local response validation. Require the six contract fields,
+their exact types, and no additional properties. Follow schema validation with
+`QueryPlan` semantic validation. A single bounded repair attempt is available
+only when `HMDA_PROVIDER_REPAIR_ATTEMPTS=1`; malformed output otherwise fails
+immediately.
+
+This improves shape reliability without treating JSON validity as SQL safety.
+SQLGlot AST policy checks and the read-only executor remain necessary before
+any generated SQL can run.
 
 ## Recording future decisions
 

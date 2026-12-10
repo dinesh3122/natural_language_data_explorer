@@ -16,10 +16,12 @@ from .contract import (
     ProviderConfigurationError,
     ProviderRequest,
     ProviderResult,
+    QUERY_PLAN_JSON_SCHEMA,
     QueryPlan,
     QueryPlanValidationError,
     ProviderTimeoutError,
     ProviderTransportError,
+    validate_query_plan_json,
 )
 
 
@@ -103,57 +105,78 @@ Schema version: {provider_request.schema_version}
 Curated schema JSON: {schema}
 """
 
-    @staticmethod
-    def _normalize_output(output: Any) -> dict[str, Any]:
-        """Normalize harmless JSON-shape drift before strict contract validation."""
-        if not isinstance(output, dict):
-            raise QueryPlanValidationError("Ollama model output was not a JSON object")
-        normalized = dict(output)
-
-        # Llama-family prompts sometimes use ``query`` for the SQL string.
-        if "sql" not in normalized and isinstance(normalized.get("query"), str):
-            normalized["sql"] = normalized.pop("query")
-        if "kind" not in normalized and isinstance(normalized.get("sql"), str):
-            normalized["kind"] = "query"
-
-        # Some models emit empty arrays for optional scalar fields or for an
-        # empty named-parameter object. Empty values have an unambiguous mapping.
-        if normalized.get("parameters") == []:
-            normalized["parameters"] = {}
-        for name in ("clarification", "refusal_reason"):
-            if normalized.get(name) == []:
-                normalized[name] = None
-        return normalized
-
-    def generate(self, provider_request: ProviderRequest) -> ProviderResult:
-        started = time.perf_counter()
-        response = self._request_json(
+    def _generate_response(self, prompt: str) -> dict[str, Any]:
+        return self._request_json(
             "POST",
             "/api/generate",
             {
                 "model": self.settings.model,
-                "prompt": self._prompt(provider_request),
+                "prompt": prompt,
                 "stream": False,
-                "format": "json",
+                "format": QUERY_PLAN_JSON_SCHEMA,
                 "options": {"temperature": self.settings.temperature},
             },
         )
+
+    @staticmethod
+    def _parse_plan_response(response: Mapping[str, Any]) -> tuple[QueryPlan, str]:
         raw_output = response.get("response")
         if not isinstance(raw_output, str) or not raw_output.strip():
-            raise QueryPlanValidationError("Ollama response did not contain model output")
+            raise QueryPlanValidationError(
+                "Ollama response did not contain model output"
+            )
         try:
             output = json.loads(raw_output)
         except json.JSONDecodeError as exc:
             raise QueryPlanValidationError(
                 "Ollama model output was not valid JSON"
             ) from exc
-        plan = QueryPlan.from_mapping(self._normalize_output(output))
+        validate_query_plan_json(output)
+        return QueryPlan.from_mapping(output), raw_output
 
-        usage = {
+    @staticmethod
+    def _repair_prompt(
+        provider_request: ProviderRequest,
+        raw_output: str,
+        validation_error: QueryPlanValidationError,
+    ) -> str:
+        bounded_output = raw_output[:4000]
+        return f"""Repair the following invalid query-plan JSON. Return only one JSON object matching the required schema from the original request. Do not explain the repair.
+
+Validation error: {validation_error}
+Invalid output:
+{bounded_output}
+
+Original question: {provider_request.question}
+Request ID: {provider_request.request_id}
+"""
+
+    @staticmethod
+    def _usage(response: Mapping[str, Any]) -> dict[str, int]:
+        return {
             key: value
             for key, value in response.items()
             if key in {"prompt_eval_count", "eval_count"} and isinstance(value, int)
         }
+
+    def generate(self, provider_request: ProviderRequest) -> ProviderResult:
+        started = time.perf_counter()
+        response = self._generate_response(self._prompt(provider_request))
+        try:
+            plan, raw_output = self._parse_plan_response(response)
+        except QueryPlanValidationError as validation_error:
+            if self.settings.repair_attempts != 1:
+                raise
+            raw_output = response.get("response")
+            if not isinstance(raw_output, str):
+                raise
+            repair_response = self._generate_response(
+                self._repair_prompt(provider_request, raw_output, validation_error)
+            )
+            plan, raw_output = self._parse_plan_response(repair_response)
+            response = repair_response
+
+        usage = self._usage(response)
         return ProviderResult(
             request_id=provider_request.request_id,
             provider=self.provider_name,

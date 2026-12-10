@@ -2,10 +2,11 @@
 
 ## Current status
 
-The SQLite data foundation, provider-neutral query-plan contract, and Ollama
-adapter are implemented. Provider/model selection is configuration-driven via
-`.env`; copy `.env.example` to `.env` to override the defaults. The next phase
-is SQL guardrails and read-only execution. Query orchestration, API, and
+The SQLite data foundation, provider-neutral query-plan contract, Ollama
+adapter, and explicit provider-output JSON Schema are implemented.
+Provider/model selection is configuration-driven via `.env`; copy
+`.env.example` to `.env` to override the defaults. The next Phase 3 work is
+SQL guardrails and read-only execution. Query orchestration, API, and
 Streamlit UI are not implemented yet.
 
 The supplied local CSV contains 208,881 2024 applications from Los Angeles and
@@ -69,7 +70,8 @@ This creates the ignored local file `data/hmda_2024.sqlite3` with:
   structured query-plan contracts, initial provider selection, and the shared
   retry wrapper.
 - `src/hmda_explorer/providers/ollama.py`: Ollama adapter for the configured
-  model; it returns plans but never executes SQL.
+  model with explicit structured-output validation; it returns plans but never
+  executes SQL.
 
 Transient provider generation failures receive three retries after the initial
 attempt by default, with exponential backoff. Malformed model output fails

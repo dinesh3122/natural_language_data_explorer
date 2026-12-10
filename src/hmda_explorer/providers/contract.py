@@ -12,9 +12,40 @@ from dataclasses import dataclass, field
 import time
 from typing import Any, Callable, Literal, Mapping
 
+from jsonschema import Draft202012Validator, ValidationError
+
 
 Scalar = str | int | float | bool | None
 QueryKind = Literal["query", "clarification", "refusal"]
+
+QUERY_PLAN_JSON_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": [
+        "kind",
+        "sql",
+        "parameters",
+        "assumptions",
+        "clarification",
+        "refusal_reason",
+    ],
+    "properties": {
+        "kind": {
+            "type": "string",
+            "enum": ["query", "clarification", "refusal"],
+        },
+        "sql": {"type": ["string", "null"]},
+        "parameters": {
+            "type": "object",
+            "additionalProperties": {
+                "type": ["string", "number", "boolean", "null"]
+            },
+        },
+        "assumptions": {"type": "array", "items": {"type": "string"}},
+        "clarification": {"type": ["string", "null"]},
+        "refusal_reason": {"type": ["string", "null"]},
+    },
+}
 
 
 class ContractError(ValueError):
@@ -45,6 +76,18 @@ def _require_text(value: Any, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ContractError(f"{name} must be a non-empty string")
     return value.strip()
+
+
+def validate_query_plan_json(value: Any) -> None:
+    """Validate the exact JSON shape required from a model provider."""
+    try:
+        Draft202012Validator(QUERY_PLAN_JSON_SCHEMA).validate(value)
+    except ValidationError as exc:
+        path = ".".join(str(part) for part in exc.absolute_path)
+        location = f" at {path}" if path else ""
+        raise QueryPlanValidationError(
+            f"Query-plan JSON schema validation failed{location}: {exc.message}"
+        ) from exc
 
 
 @dataclass(frozen=True)

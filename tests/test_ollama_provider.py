@@ -3,7 +3,11 @@ import json
 import pytest
 
 from hmda_explorer.config import ProviderSettings
-from hmda_explorer.providers.contract import ProviderRequest, QueryPlanValidationError
+from hmda_explorer.providers.contract import (
+    QUERY_PLAN_JSON_SCHEMA,
+    ProviderRequest,
+    QueryPlanValidationError,
+)
 from hmda_explorer.providers.ollama import OllamaProvider, ProviderError
 from hmda_explorer.schema import load_schema
 
@@ -16,11 +20,12 @@ def request() -> ProviderRequest:
     )
 
 
-def provider() -> OllamaProvider:
+def provider(*, repair_attempts: int = 0) -> OllamaProvider:
     return OllamaProvider(
         ProviderSettings(
             model="llama3:latest",
             ollama_base_url="http://127.0.0.1:11434",
+            repair_attempts=repair_attempts,
         )
     )
 
@@ -38,6 +43,8 @@ def test_ollama_generate_maps_json_output_to_query_plan(monkeypatch):
                     "sql": "SELECT COUNT(*) AS application_count FROM v_hmda_applications",
                     "parameters": {},
                     "assumptions": [],
+                    "clarification": None,
+                    "refusal_reason": None,
                 }
             ),
             "prompt_eval_count": 10,
@@ -54,6 +61,7 @@ def test_ollama_generate_maps_json_output_to_query_plan(monkeypatch):
     assert captured["method"] == "POST"
     assert captured["path"] == "/api/generate"
     assert captured["payload"]["model"] == "llama3:latest"
+    assert captured["payload"]["format"] == QUERY_PLAN_JSON_SCHEMA
     assert "How many applications" in captured["payload"]["prompt"]
 
 
@@ -91,7 +99,7 @@ def test_ollama_generate_surfaces_query_plan_validation_errors(monkeypatch):
         instance.generate(request())
 
 
-def test_ollama_normalizes_common_llama_json_shape_drift(monkeypatch):
+def test_ollama_rejects_json_shape_drift(monkeypatch):
     instance = provider()
     monkeypatch.setattr(
         instance,
@@ -109,10 +117,38 @@ def test_ollama_normalizes_common_llama_json_shape_drift(monkeypatch):
         },
     )
 
+    with pytest.raises(QueryPlanValidationError, match="schema validation"):
+        instance.generate(request())
+
+
+def test_ollama_can_make_one_bounded_repair_attempt_when_enabled(monkeypatch):
+    instance = provider(repair_attempts=1)
+    calls = []
+
+    def fake_request(method, path, payload=None):
+        calls.append(payload)
+        if len(calls) == 1:
+            return {"response": "not-json"}
+        return {
+            "response": json.dumps(
+                {
+                    "kind": "clarification",
+                    "sql": None,
+                    "parameters": {},
+                    "assumptions": [],
+                    "clarification": "Which county should be used?",
+                    "refusal_reason": None,
+                }
+            )
+        }
+
+    monkeypatch.setattr(instance, "_request_json", fake_request)
     result = instance.generate(request())
-    assert result.plan.kind == "query"
-    assert result.plan.sql == "SELECT 1"
-    assert result.plan.parameters == {}
+
+    assert result.plan.kind == "clarification"
+    assert len(calls) == 2
+    assert calls[0]["format"] == QUERY_PLAN_JSON_SCHEMA
+    assert calls[1]["format"] == QUERY_PLAN_JSON_SCHEMA
 
 
 def test_ollama_health_reports_reachable_model(monkeypatch):

@@ -1,8 +1,8 @@
 # Implementation roadmap
 
-Status: `Phase 3 next — provider adapter complete`
+Status: `Phase 3 in progress — provider-output hardening complete; SQL guardrails next`
 
-Current phase: `Phase 2 complete; Phase 3 — Guardrails and read-only execution`
+Current phase: `Phase 3 — Guardrails and read-only execution`
 
 Phase 1, the SQLite data and semantic-schema foundation, is complete. The
 provider-neutral contract and Ollama adapter are complete and tested. The live
@@ -57,22 +57,27 @@ Exit criteria: provider tests run without a live model using fixtures, and a liv
 
 ## Phase 3 — Guardrails and read-only execution
 
-Status: `Planned`
+Status: `In progress — provider-output hardening complete; SQL guardrails next`
 
 ### Provider-output hardening
 
-- Replace Ollama's generic `format: "json"` request with an explicit JSON
-  Schema.
+- Status: `Complete`
+
+- Send an explicit JSON Schema to Ollama through `format`.
 - Require `kind` to be `query`, `clarification`, or `refusal`.
 - Require `sql` to be a string or null, `parameters` to be an object of scalar
   values, `assumptions` to be an array of strings, and `clarification` and
   `refusal_reason` to be strings or null.
 - Reject additional properties and malformed field types at the provider
   boundary.
-- Keep `QueryPlan` validation after JSON-schema validation because valid JSON
+- Run `QueryPlan` validation after JSON-schema validation because valid JSON
   structure does not guarantee valid or safe SQL.
+- Allow one bounded repair attempt only when
+  `HMDA_PROVIDER_REPAIR_ATTEMPTS=1`; the default is zero.
 
 ### SQL guardrails and execution
+
+Status: `Planned`
 
 - Parse SQL with SQLGlot using the SQLite dialect and inspect its AST; do not
   use regex as the SQL parser or security boundary.
