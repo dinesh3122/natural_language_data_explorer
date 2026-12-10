@@ -1,6 +1,9 @@
 from fastapi.testclient import TestClient
 
-from hmda_explorer.providers.contract import QueryPlanValidationError
+from hmda_explorer.providers.contract import (
+    ProviderTimeoutError,
+    QueryPlanValidationError,
+)
 from hmda_explorer.query.guardrails import GuardrailError
 from hmda_explorer.query.service import QueryServiceResponse, ReadinessReport
 from hmda_explorer.api.router import create_app
@@ -77,6 +80,24 @@ def test_api_maps_query_plan_validation_to_422():
 
     assert response.status_code == 422
     assert response.json()["error"]["type"] == "query_plan_validation"
+
+
+def test_api_redacts_provider_timeout_details():
+    secret_detail = "provider prompt secret: sk-test-not-for-response"
+    client = TestClient(
+        create_app(StubService(error=ProviderTimeoutError(secret_detail)))
+    )
+
+    response = client.post("/api/v1/query", json={"question": "Slow query"})
+
+    assert response.status_code == 504
+    assert response.json() == {
+        "error": {
+            "type": "provider_timeout",
+            "message": "The model provider timed out",
+        }
+    }
+    assert secret_detail not in response.text
 
 
 def test_api_includes_rejected_sql_in_query_plan_validation_error():

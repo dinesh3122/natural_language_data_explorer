@@ -1,6 +1,6 @@
 # Application architecture
 
-Status: `Phase 6 in progress — preflight, schema retrieval, and session context implemented`
+Status: `Phase 6 complete — end-to-end hardening verified`
 
 The data foundation, provider-neutral query-plan contract, consolidated
 provider client for OpenAI `gpt-6.1-sol` and Ollama fallback, explicit
@@ -240,7 +240,7 @@ and transform version so a result can be reproduced.
 
 ## Current-state boundary
 
-Current phase: Phase 6 is in progress. Implemented:
+Phase 6 is complete. Implemented:
 the `src/hmda_explorer` package layout, data transformation, dictionary
 manifest, schema contract, SQLite bootstrap workflow, database validation,
 provider selection, `.env` configuration, consolidated OpenAI/Ollama client,
@@ -251,10 +251,9 @@ Streamlit UI, deterministic preflight, bounded lexical schema retrieval,
   default hybrid column retrieval with a committed Cohere cache,
   label-companion-only categorical querying and semantic parameter validation,
   provider-grounded answer synthesis with deterministic fallback,
-  prompt-budget enforcement, CLI wrappers,
-and focused tests. The live smoke test confirms structured output but also
-demonstrates that model SQL is untrusted. Remaining Phase 6 work is the full
-end-to-end regression/smoke pass and diagnostics review, followed by the
-evaluation harness. Update this section whenever one of those boundaries
-changes.
+  prompt-budget enforcement, CLI wrappers, data-backed smoke regression, safe
+  provider-error redaction, and focused tests. The live smoke test confirms
+  structured output while the static-plan data smoke suite verifies the full
+  query path against the real database. Phase 7 evaluation work is next.
+  Update this section whenever one of those boundaries changes.
 

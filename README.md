@@ -8,10 +8,10 @@ provider-output JSON Schema, SQLGlot guardrails, and read-only executor are impl
 Provider/model selection is configuration-driven via `.env`; copy
 `.env.example` to `.env` to override the defaults. Phase 5 is complete. The
 query service, deterministic answer formatter, FastAPI API, and Streamlit UI
-are implemented. End-to-end hardening is in progress; deterministic preflight,
-bounded preflight, hybrid column retrieval, and provider prompt budgets are now
-implemented. Phase 6 remains in progress for the full data-backed regression
-pass.
+are implemented. Phase 6 end-to-end hardening is complete: deterministic
+preflight, hybrid column retrieval, provider prompt budgets, full database
+validation, data-backed smoke tests, and diagnostic redaction are verified.
+Phase 7 evaluation work is next.
 
 The supplied public CSV contains 208,881 2024 applications from Los Angeles
 and Santa Barbara counties. It is tracked as a project input at:
@@ -168,9 +168,21 @@ attempt by default, with exponential backoff. The retry loop is inline in the
 provider client and can be configured through `.env`; malformed model output
 fails immediately and health checks remain single-pass.
 
-The current test suite contains 147 tests, including individual-field BM25 and
+The current test suite contains 150 tests, including individual-field BM25 and
 semantic ranking, permanent-cache behavior, ambiguity handling, prompt budget
-enforcement, and provider-grounded answer synthesis with deterministic fallback.
+enforcement, provider-grounded answer synthesis with deterministic fallback,
+and safe API diagnostics.
+
+Run the real-data smoke suite after bootstrapping the database:
+
+```bash
+python3 scripts/smoke_test_hmda.py
+```
+
+It uses frozen provider plans rather than a live model and verifies the full
+preflight, schema, SQLGlot, SQLite, formatting, and diagnostic path against the
+208,881-row HMDA database. Provider-independent tests remain the normal CI
+suite; the smoke command requires the local ignored database.
 
 The two local CSV header aliases are handled during ingestion:
 

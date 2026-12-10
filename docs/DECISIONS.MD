@@ -543,6 +543,29 @@ Evidence: `src/hmda_explorer/providers/contract.py`,
 `src/hmda_explorer/query/query_plan.py`,
 `src/hmda_explorer/query/prompts.py`, and the provider tests.
 
+## D-031 — Close Phase 6 with a real-data smoke suite and redacted diagnostics
+
+Status: `Accepted` · Date: 2026-12-10
+
+Use the tracked two-county 2024 HMDA database for a repeatable smoke suite after
+bootstrap and validation. Freeze representative expected results for county
+aggregations, numeric averages, categorical label filters, derived semantic
+fields, mixed-type statuses, range statuses, deterministic clarifications, and
+unknown-column rejection. Use a static provider plan fixture so the smoke test
+checks the query pipeline without making a live model dependency part of the
+release gate.
+
+Keep API provider errors generic so timeout and transport details cannot expose
+prompts, credentials, or raw provider responses. Preserve rejected SQL only
+when it is an explicit guardrail diagnostic; it is labeled as rejected/not
+executed and remains necessary for debugging generated SQL. Full database
+validation must also compare every raw source value and report unknown HMDA
+codes as warnings rather than silently treating them as known labels.
+
+Evidence: `scripts/smoke_test_hmda.py`, `scripts/validate_hmda_db.py`,
+`src/hmda_explorer/api/router.py`, `tests/test_api_router.py`, and the Phase 6
+validation and smoke runs.
+
 ## Recording future decisions
 
 Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.

@@ -1,13 +1,13 @@
 # Implementation roadmap
 
-Status: `Phase 6 in progress — preflight, schema retrieval, and session context implemented`
+Status: `Phase 6 complete — end-to-end hardening verified`
 
-Current phase: `Phase 6 — End-to-end hardening`
+Current phase: `Phase 7 — Evaluation dataset and baseline`
 
 Phase 1, the SQLite data and semantic-schema foundation, is complete. The
-provider-neutral contract, OpenAI `gpt-6.1-sol` adapter, and Ollama fallback
-adapter are complete and tested. SQLGlot guardrails and the read-only SQLite
-executor are now implemented and tested.
+provider-neutral contract and consolidated client for OpenAI `gpt-6.1-sol`
+plus Ollama fallback are complete and tested. SQLGlot guardrails and the
+read-only SQLite executor are now implemented and tested.
 The synchronous query service, deterministic answer formatter, and FastAPI
 router are now implemented and tested. Streamlit UI and evaluation work remain
 planned. The Streamlit UI is now implemented and tested as a thin client over
@@ -145,10 +145,10 @@ and bound parameters. UI/client tests and the full suite pass (`80 passed`).
 
 ## Phase 6 — End-to-end hardening
 
-Status: `In progress — deterministic preflight, session context, and default hybrid column retrieval implemented`
+Status: `Complete`
 
-- Test the full path with representative aggregations, groupings, filters, nulls, coded values, ranges, ambiguity, nonexistent fields, and unsupported requests.
-- Verify logs and diagnostics are useful but do not contain secrets or unnecessary raw data.
+- Test the full path with representative aggregations, groupings, filters, nulls, coded values, ranges, ambiguity, nonexistent fields, and unsupported requests. The real-data smoke suite now runs these cases with the tracked HMDA database.
+- Verify logs and diagnostics are useful but do not contain secrets or unnecessary raw data. Provider timeout responses are redacted; rejected SQL remains available as an explicit diagnostic because it is needed to debug guardrail behavior.
 - Add regression coverage for ambiguous questions whose provider output mixes
   query fields with clarification text.
 - Run deterministic preflight checks before schema retrieval or provider calls.
@@ -173,10 +173,11 @@ Status: `In progress — deterministic preflight, session context, and default h
 - Document setup, model choice, limitations, demo flow, and known failures.
 - Review architecture and decision records against the implementation.
 
-Exit criteria: reproducible local run and the focused suite pass; the tracked
-embedding cache loads; README and living docs accurately describe the current
-release. Remaining work is the full data-backed smoke/regression pass and
-diagnostics review.
+Exit criteria met: the reproducible local run and tracked embedding cache
+load; full database validation passes, including row-by-row raw preservation;
+the data-backed smoke suite passes; diagnostics are covered for safe provider
+errors and rejected SQL; the full test suite passes (`150 passed`); and README
+and living docs describe the current release. Phase 7 is now the next phase.
 
 ## Phase 7 — Evaluation dataset and baseline
 
