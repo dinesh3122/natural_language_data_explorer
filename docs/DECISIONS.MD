@@ -24,7 +24,7 @@ The first model-facing contract is a one-row-per-application semantic view. Raw 
 
 Status: `Accepted` · Date: 2026-12-09
 
-Start with a local Ollama-hosted Llama-family model to avoid credentials and keep the demo reproducible. Provider and model selection must be configuration-driven, and evaluation records must include model settings. A hosted or smaller model can be compared later without changing the data, validation, or execution pipeline.
+Start with the locally installed Ollama model `llama3:latest` to avoid credentials and keep the demo reproducible. Provider and model selection must be configuration-driven, and evaluation records must include model settings. A hosted or smaller model can be compared later without changing the data, validation, or execution pipeline.
 
 ## D-005 — Providers return structured query plans, not results
 
@@ -55,6 +55,19 @@ Record source-file hash, transformation version, schema/prompt version, provider
 Status: `Accepted` · Date: 2026-12-09
 
 For age, DTI, and other range-like fields, preserve the published value and expose bounds/statuses rather than silently selecting a midpoint. A question that requires a particular interpretation must state it, ask for clarification, or explain that the dataset cannot answer it exactly.
+
+## D-010 — Configure model selection and isolate provider adapters
+
+Status: `Accepted` · Date: 2026-12-09
+
+Model and provider selection are runtime configuration, not changes to the
+provider contract. The local `.env` file will provide values such as
+`HMDA_PROVIDER=ollama` and `HMDA_MODEL=llama3:latest`. The initial provider
+selection function may live alongside the contract to keep the small demo
+compact. Each additional provider must be implemented in its own adapter file
+under `src/hmda_explorer/providers/` and implement the stable `LLMProvider`
+interface. Changing models within an existing provider must not require a new
+file or edits to the contract.
 
 ## Recording future decisions
 

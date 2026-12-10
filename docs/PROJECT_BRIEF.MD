@@ -24,7 +24,7 @@ The first UI is a small Streamlit chat interface. An API router provides the que
 - Bootstrap a local SQLite database from the supplied CSV.
 - Preserve source values and provenance while exposing a curated semantic view.
 - Decode published categorical codes using HMDA metadata.
-- Translate natural language to SQL through an interchangeable LLM provider interface, initially using a local Ollama-hosted Llama-family model.
+- Translate natural language to SQL through an interchangeable LLM provider interface, initially using the local Ollama model `llama3:latest`.
 - Treat model output as untrusted. Validate SQL before execution using a narrow read-only grammar, table/column allowlists, parameter binding, and result budgets.
 - Execute only validated queries through a read-only connection where practical.
 - Return useful, non-sensitive error messages instead of unsafe best-effort answers.

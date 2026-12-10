@@ -1,12 +1,21 @@
 # Implementation roadmap
 
-Status: `Foundation in progress`
+Status: `Phase 3 next — provider adapter complete`
+
+Current phase: `Phase 2 complete; Phase 3 — Guardrails and read-only execution`
+
+Phase 1, the SQLite data and semantic-schema foundation, is complete. The
+provider-neutral contract and Ollama adapter are complete and tested. The live
+smoke test confirms that `llama3:latest` is reachable and can return a
+structured plan, although the model's SQL still requires the planned guardrail
+validation before it can be executed. SQL guardrails, the executor, API, UI,
+and evaluation work have not started.
 
 The roadmap is ordered by dependency. A phase is complete only when its exit criteria are met and the relevant docs are updated. The first application is implemented before evaluation expansion and model optimization, as requested.
 
 ## Phase 1 — Data and semantic schema foundation
 
-Status: `Implemented foundation`
+Status: `Complete`
 
 - Inspect the CSV and HMDA dictionary.
 - Generate a machine-readable dictionary manifest.
@@ -20,13 +29,24 @@ Exit criteria: a documented, rerunnable bootstrap creates the expected schema; t
 
 ## Phase 2 — Query-generation contract and provider
 
-Status: `Partially implemented contract; adapter planned`
+Status: `Complete`
+
+Completed:
 
 - Keep the provider interface small and configuration-driven.
-- Implement the initial Ollama/Llama adapter.
-- Supply the authoritative semantic schema, data coverage, SQLite dialect, status semantics, examples, and result budget to the provider.
+- Supply the authoritative semantic schema, SQLite dialect, response format,
+  and result budget through `ProviderRequest`.
 - Require structured output: query plan, clarification, or refusal.
-- Add malformed-output and unavailable-provider handling.
+- Define provider health and request-bound result contracts.
+- Move reusable application code into `src/hmda_explorer/` and retain the
+  existing `scripts/` commands as thin wrappers.
+- Load provider and model selection from local `.env` settings without editing
+  the provider contract for model changes.
+- Implement the initial Ollama adapter for `llama3:latest`.
+- Add malformed-output and unavailable-provider handling at the adapter
+  boundary.
+- Run a live smoke test that produces a structured plan when Ollama is
+  available.
 
 Exit criteria: provider tests run without a live model using fixtures, and a live smoke test can produce a structured plan when Ollama is available.
 

@@ -1,0 +1,117 @@
+import pytest
+
+from hmda_explorer.providers.contract import (
+    ContractError,
+    LLMProvider,
+    ProviderHealth,
+    ProviderRequest,
+    ProviderResult,
+    QueryPlan,
+)
+from hmda_explorer.schema import load_schema
+
+
+def request() -> ProviderRequest:
+    return ProviderRequest.from_catalog(
+        request_id="req-123",
+        question="What is the average loan amount by loan type?",
+        catalog=load_schema(),
+    )
+
+
+def test_query_plan_round_trips_a_safe_structured_query():
+    plan = QueryPlan.from_mapping(
+        {
+            "kind": "query",
+            "sql": "SELECT loan_type_label, AVG(loan_amount_numeric) FROM v_hmda_applications GROUP BY loan_type_label",
+            "parameters": {},
+            "assumptions": ["Excluded rows without a numeric loan amount."],
+        }
+    )
+
+    assert plan.kind == "query"
+    assert plan.sql.startswith("SELECT")
+    assert plan.to_mapping()["assumptions"] == [
+        "Excluded rows without a numeric loan amount."
+    ]
+
+
+@pytest.mark.parametrize(
+    "mapping",
+    [
+        {"kind": "query", "sql": "", "parameters": {}},
+        {"kind": "query", "sql": "SELECT 1", "parameters": {"x": object()}},
+        {"kind": "clarification", "sql": "SELECT 1", "clarification": "Clarify."},
+        {"kind": "refusal", "refusal_reason": "Unsupported", "parameters": {"x": 1}},
+        {"kind": "unknown", "refusal_reason": "Unsupported"},
+    ],
+)
+def test_query_plan_rejects_invalid_shapes(mapping):
+    with pytest.raises(ContractError):
+        QueryPlan.from_mapping(mapping)
+
+
+def test_query_plan_supports_clarification_and_refusal_without_sql():
+    clarification = QueryPlan.from_mapping(
+        {"kind": "clarification", "clarification": "Which county?"}
+    )
+    refusal = QueryPlan.from_mapping(
+        {"kind": "refusal", "refusal_reason": "The field is not available."}
+    )
+    assert clarification.sql is None
+    assert refusal.sql is None
+
+
+def test_provider_request_uses_only_the_curated_schema():
+    provider_request = request()
+    names = {field["name"] for field in provider_request.schema}
+    assert provider_request.dialect == "sqlite"
+    assert provider_request.response_format == "query_plan_v1"
+    assert "combined_loan_to_value_ratio_numeric" in names
+    assert "loan_to_value_ratio" not in names
+    assert "_source_file_sha256" not in names
+
+
+class FakeProvider(LLMProvider):
+    provider_name = "fake"
+    model_name = "fake-model"
+
+    def generate(self, provider_request: ProviderRequest) -> ProviderResult:
+        return ProviderResult(
+            request_id=provider_request.request_id,
+            provider=self.provider_name,
+            model=self.model_name,
+            plan=QueryPlan.from_mapping(
+                {"kind": "query", "sql": "SELECT 1", "parameters": {}}
+            ),
+        )
+
+    def health(self) -> ProviderHealth:
+        return ProviderHealth(
+            provider=self.provider_name,
+            model=self.model_name,
+            available=True,
+            message="fake provider ready",
+        )
+
+
+def test_provider_contract_returns_request_bound_result_and_health():
+    provider = FakeProvider()
+    result = provider.generate(request())
+    health = provider.health()
+    assert result.request_id == "req-123"
+    assert result.plan.kind == "query"
+    assert health.available is True
+
+
+def test_provider_result_rejects_mismatched_request_id():
+    with pytest.raises(ContractError):
+        ProviderResult(
+            request_id="different",
+            provider="fake",
+            model="fake-model",
+            plan=QueryPlan.from_mapping(
+                {"kind": "query", "sql": "SELECT 1", "parameters": {}}
+            ),
+            expected_request_id="req-123",
+        )

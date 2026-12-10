@@ -49,3 +49,19 @@ After editing:
 4. Confirm no raw data, secrets, generated databases, or unrelated files were added.
 5. Update the README when a new runnable command, major component, evaluation result, demo, or limitation needs to be discoverable.
 
+## Phase commit and push
+
+At the end of every completed roadmap phase:
+
+1. Update the roadmap, architecture, decisions, README, and other affected
+   documentation to match the completed work.
+2. Run the relevant tests and review `git diff`, `git status`, and ignored-file
+   state.
+3. Commit the complete, intended phase change to the repository.
+4. Push the phase commit to the configured remote repository.
+
+Do not include raw datasets, generated databases, credentials, or secrets in a
+phase commit. If a push is unavailable, report the reason and leave the local
+commit ready to push; do not claim the phase is fully synchronized until the
+push succeeds.
+

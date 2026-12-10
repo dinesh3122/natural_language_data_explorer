@@ -1,6 +1,11 @@
 # Application architecture
 
-Status: `Foundation implemented; query application planned`
+Status: `Phase 3 next — guardrails and executor`
+
+The data foundation, provider-neutral query-plan contract, and Ollama adapter
+for `llama3:latest` are implemented. The next boundary is SQL guardrails and a
+read-only executor; query orchestration, API, UI, and evaluation remain
+planned.
 
 ## Design principles
 
@@ -17,7 +22,7 @@ API router + health checks
         v
 Query service: question -> structured plan
         |                         |
-        |                         +--> interchangeable LLM provider (Ollama first)
+        |                         +--> interchangeable LLM provider (Ollama `llama3:latest` first)
         v
 SQL validator / policy engine <--- schema catalog + HMDA metadata
         |
@@ -73,14 +78,35 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
 ## Service boundaries
 
 - `data/bootstrap`: profile, transform, and build the local database.
-- `schema`: catalog, dictionary metadata, and queryable-column contract.
-- `llm`: provider interface, configuration, response parsing, and health.
-- `query`: prompt construction, structured plan, clarification, and refusal.
-- `guardrails`: SQL parsing, allowlists, parameter checks, and budgets.
-- `executor`: read-only SQLite access, execution limits, and result shape.
-- `api`: health routes and the core query route.
-- `ui`: Streamlit chat and transparent result display.
+- `src/hmda_explorer/data`: dictionary, transformation, bootstrap, and
+  validation implementations.
+- `src/hmda_explorer/schema.py`: catalog, dictionary metadata, and
+  queryable-column contract.
+- `src/hmda_explorer/providers`: provider interface, configuration, response
+  parsing, and health, including the Ollama adapter. Provider and model
+  selection comes from `.env` settings such as `HMDA_PROVIDER` and
+  `HMDA_MODEL`. The initial provider-selection function lives alongside the
+  contract in `providers/contract.py`; it is not part of the stable interface.
+- `src/hmda_explorer/query`: planned prompt construction, structured plan,
+  guardrails, executor, and answer components.
+- `src/hmda_explorer/api`: planned health routes and core query route.
+- `src/hmda_explorer/ui`: planned Streamlit chat and transparent result display.
 - `evals`: frozen cases, metrics, model configuration, and failure reports.
+
+The repository-level `scripts/` directory contains thin CLI wrappers so the
+existing bootstrap and validation commands remain stable. The
+`answer_formatter.py` component is intentionally deferred until the executor's
+verified result contract is implemented.
+
+### Adding a provider
+
+Model changes within an existing provider should require only configuration,
+for example changing `HMDA_MODEL=llama3:latest` in the local `.env` file. A new
+provider requires a new adapter module under `src/hmda_explorer/providers/`
+that implements `LLMProvider`, including `generate()` and `health()`. The
+adapter must consume `ProviderRequest` and return `ProviderResult`; it must not
+execute SQL. The provider-selection mapping and focused adapter tests must also
+be updated, while the stable contract and query service should remain unchanged.
 
 ## Observability and reproducibility
 
@@ -88,5 +114,14 @@ Capture request ID, provider/model configuration, prompt/schema versions, genera
 
 ## Current-state boundary
 
-Implemented: data transformation, dictionary manifest, schema contract, SQLite bootstrap workflow, database validation, provider-neutral contract, and focused tests. Planned: live provider adapter, query orchestration, SQL guardrails, executor, API router, Streamlit UI, and evaluation harness. Update this section whenever one of those boundaries changes.
+Current phase: Phase 3 — Guardrails and read-only execution. Implemented:
+the `src/hmda_explorer` package layout, data transformation, dictionary
+manifest, schema contract, SQLite bootstrap workflow, database validation,
+provider selection, `.env` configuration, Ollama `llama3:latest` adapter,
+CLI wrappers, and focused tests. The live smoke test confirms structured output
+but also demonstrates that model SQL is untrusted: the observed plan referenced
+an unknown table and omitted parameters. Next: parser-based SQL guardrails and
+the executor. Planned after that: result-to-natural-language formatter, query
+orchestration, API router, Streamlit UI, and evaluation harness. Update this
+section whenever one of those boundaries changes.
 

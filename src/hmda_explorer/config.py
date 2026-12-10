@@ -1,0 +1,118 @@
+"""Project paths and runtime configuration for the HMDA explorer."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Mapping
+from urllib.parse import urlparse
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = PROJECT_ROOT / "data"
+DEFAULT_DATABASE = DATA_DIR / "hmda_2024.sqlite3"
+DEFAULT_MANIFEST = DATA_DIR / "hmda_lar_dictionary_2024.json"
+DEFAULT_SOURCE = DATA_DIR / "county_06037-06083.csv"
+DEFAULT_PROVIDER = "ollama"
+DEFAULT_MODEL = "llama3:latest"
+DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"
+DEFAULT_PROVIDER_TIMEOUT_SECONDS = 60.0
+DEFAULT_TEMPERATURE = 0.0
+DEFAULT_DOTENV_PATH = PROJECT_ROOT / ".env"
+
+
+class ConfigurationError(ValueError):
+    """Raised when provider configuration is missing or invalid."""
+
+
+@dataclass(frozen=True)
+class ProviderSettings:
+    """Runtime settings shared by provider selection and provider adapters."""
+
+    provider: str = DEFAULT_PROVIDER
+    model: str = DEFAULT_MODEL
+    ollama_base_url: str = DEFAULT_OLLAMA_BASE_URL
+    timeout_seconds: float = DEFAULT_PROVIDER_TIMEOUT_SECONDS
+    temperature: float = DEFAULT_TEMPERATURE
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.provider, str) or not isinstance(self.model, str):
+            raise ConfigurationError("HMDA_PROVIDER and HMDA_MODEL must be strings")
+        if not self.provider.strip():
+            raise ConfigurationError("HMDA_PROVIDER must not be empty")
+        if not self.model.strip():
+            raise ConfigurationError("HMDA_MODEL must not be empty")
+        parsed = urlparse(self.ollama_base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ConfigurationError("OLLAMA_BASE_URL must be an HTTP(S) URL")
+        if self.timeout_seconds <= 0:
+            raise ConfigurationError("HMDA_PROVIDER_TIMEOUT_SECONDS must be positive")
+        if self.temperature < 0:
+            raise ConfigurationError("HMDA_TEMPERATURE cannot be negative")
+
+
+def _dotenv_values(path: Path) -> dict[str, str]:
+    """Read simple KEY=VALUE pairs without overriding process environment."""
+    if not path.exists():
+        return {}
+    values: dict[str, str] = {}
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if "=" not in stripped:
+            raise ConfigurationError(f"Invalid .env line {line_number}")
+        key, value = stripped.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if not key:
+            raise ConfigurationError(f"Invalid .env line {line_number}")
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        values[key] = value
+    return values
+
+
+def _setting(environment: Mapping[str, str], dotenv: Mapping[str, str], name: str, default: str) -> str:
+    value = environment.get(name, dotenv.get(name, default))
+    return value.strip()
+
+
+def load_provider_settings(
+    *,
+    environment: Mapping[str, str] | None = None,
+    dotenv_path: Path | str = DEFAULT_DOTENV_PATH,
+) -> ProviderSettings:
+    """Load provider settings, preferring process environment over ``.env``."""
+    environment = os.environ if environment is None else environment
+    dotenv = _dotenv_values(Path(dotenv_path))
+    try:
+        timeout = float(
+            _setting(
+                environment,
+                dotenv,
+                "HMDA_PROVIDER_TIMEOUT_SECONDS",
+                str(DEFAULT_PROVIDER_TIMEOUT_SECONDS),
+            )
+        )
+        temperature = float(
+            _setting(
+                environment,
+                dotenv,
+                "HMDA_TEMPERATURE",
+                str(DEFAULT_TEMPERATURE),
+            )
+        )
+    except ValueError as exc:
+        raise ConfigurationError("Provider numeric settings must be valid numbers") from exc
+
+    return ProviderSettings(
+        provider=_setting(environment, dotenv, "HMDA_PROVIDER", DEFAULT_PROVIDER).lower(),
+        model=_setting(environment, dotenv, "HMDA_MODEL", DEFAULT_MODEL),
+        ollama_base_url=_setting(
+            environment, dotenv, "OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL
+        ).rstrip("/"),
+        timeout_seconds=timeout,
+        temperature=temperature,
+    )
