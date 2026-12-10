@@ -1,0 +1,62 @@
+# Architecture decisions
+
+This is the decision record for choices that materially affect safety, reproducibility, maintainability, cost, or future migration. New decisions are added rather than silently rewriting history.
+
+## D-001 — Use SQLite for the demo database
+
+Status: `Accepted` · Date: 2026-12-09
+
+The supplied dataset is a bounded local subset of about 209,000 rows and the take-home needs a reproducible local demo. SQLite avoids unnecessary service setup while providing SQL, indexes, and typed companion columns. Database creation uses a dedicated bootstrap path; query execution uses a separate read-only connection where practical. PostgreSQL remains a production option if concurrency, permissions, or scale require it.
+
+## D-002 — Preserve raw values and expose a semantic layer
+
+Status: `Accepted` · Date: 2026-12-09
+
+HMDA fields combine numeric values, codes, sentinels, ranges, and blanks. Keep lossless raw values for provenance, then expose normalized fields, nullable numeric companions, status fields, range bounds, and decoded labels. Never turn `NA`, `Exempt`, or not-applicable values into zero. This costs transformation and metadata work but prevents false arithmetic and makes model behavior more inspectable.
+
+## D-003 — Use one curated application-facing view initially
+
+Status: `Accepted` · Date: 2026-12-09
+
+The first model-facing contract is a one-row-per-application semantic view. Raw and normalized tables remain internal to ingestion and audit workflows. This keeps prompt construction and allowlists manageable. Domain-specific or long-form views may be added if evaluation shows that repeated fields such as denial reasons or automated underwriting results need them.
+
+## D-004 — Use an interchangeable LLM provider boundary
+
+Status: `Accepted` · Date: 2026-12-09
+
+Start with a local Ollama-hosted Llama-family model to avoid credentials and keep the demo reproducible. Provider and model selection must be configuration-driven, and evaluation records must include model settings. A hosted or smaller model can be compared later without changing the data, validation, or execution pipeline.
+
+## D-005 — Providers return structured query plans, not results
+
+Status: `Accepted` · Date: 2026-12-09
+
+The provider returns SQL, parameters, intent/assumptions, a clarification request, or a refusal in a versioned structured contract. It never executes SQL or claims that an answer is verified. This keeps provider integration replaceable and leaves safety, execution, and answer synthesis in independently testable components.
+
+## D-006 — Validate SQL before execution
+
+Status: `Accepted` · Date: 2026-12-09
+
+Model output is untrusted. Use a parser and explicit policy checks for a narrow read-only grammar, known tables and columns, bound values, and result limits. Reject writes, DDL, multiple statements, unsafe functions, unknown fields, malformed SQL, and bypass attempts. Prompt-only rules and regex-only checks are insufficient. Some valid SQL will be rejected until the grammar is deliberately expanded; that is an acceptable trust tradeoff for the demo.
+
+## D-007 — Implement the end-to-end app before model optimization
+
+Status: `Accepted` · Date: 2026-12-09
+
+Build and smoke-test the application first, then freeze evaluation cases and measure a baseline. Compare models on the same cases before fine-tuning. This prevents optimizing a model against an unstable schema, executor, or answer surface and ensures safety/refusal behavior is measured alongside accuracy.
+
+## D-008 — Keep provenance, versions, and diagnostics explicit
+
+Status: `Accepted` · Date: 2026-12-09
+
+Record source-file hash, transformation version, schema/prompt version, provider/model configuration, validation decision, execution outcome, and latency. Do not log credentials or unnecessary raw data. Reproducibility and debuggability are requirements, not optional production polish.
+
+## D-009 — Treat range interpretation as explicit
+
+Status: `Accepted` · Date: 2026-12-09
+
+For age, DTI, and other range-like fields, preserve the published value and expose bounds/statuses rather than silently selecting a midpoint. A question that requires a particular interpretation must state it, ask for clarification, or explain that the dataset cannot answer it exactly.
+
+## Recording future decisions
+
+Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.
+
