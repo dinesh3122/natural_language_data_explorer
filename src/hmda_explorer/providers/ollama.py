@@ -12,15 +12,12 @@ from ..config import ProviderSettings
 from .contract import (
     ContractError,
     LLMProvider,
+    ProviderError,
     ProviderHealth,
     ProviderRequest,
     ProviderResult,
     QueryPlan,
 )
-
-
-class ProviderError(RuntimeError):
-    """Raised when Ollama cannot return a valid provider result."""
 
 
 class OllamaProvider(LLMProvider):

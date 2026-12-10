@@ -19,6 +19,8 @@ DEFAULT_MODEL = "llama3:latest"
 DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"
 DEFAULT_PROVIDER_TIMEOUT_SECONDS = 60.0
 DEFAULT_TEMPERATURE = 0.0
+DEFAULT_PROVIDER_RETRIES = 3
+DEFAULT_PROVIDER_RETRY_BACKOFF_SECONDS = 0.25
 DEFAULT_DOTENV_PATH = PROJECT_ROOT / ".env"
 
 
@@ -35,6 +37,8 @@ class ProviderSettings:
     ollama_base_url: str = DEFAULT_OLLAMA_BASE_URL
     timeout_seconds: float = DEFAULT_PROVIDER_TIMEOUT_SECONDS
     temperature: float = DEFAULT_TEMPERATURE
+    max_retries: int = DEFAULT_PROVIDER_RETRIES
+    retry_backoff_seconds: float = DEFAULT_PROVIDER_RETRY_BACKOFF_SECONDS
 
     def __post_init__(self) -> None:
         if not isinstance(self.provider, str) or not isinstance(self.model, str):
@@ -50,6 +54,12 @@ class ProviderSettings:
             raise ConfigurationError("HMDA_PROVIDER_TIMEOUT_SECONDS must be positive")
         if self.temperature < 0:
             raise ConfigurationError("HMDA_TEMPERATURE cannot be negative")
+        if self.max_retries < 0:
+            raise ConfigurationError("HMDA_PROVIDER_RETRIES cannot be negative")
+        if self.retry_backoff_seconds < 0:
+            raise ConfigurationError(
+                "HMDA_PROVIDER_RETRY_BACKOFF_SECONDS cannot be negative"
+            )
 
 
 def _dotenv_values(path: Path) -> dict[str, str]:
@@ -104,6 +114,22 @@ def load_provider_settings(
                 str(DEFAULT_TEMPERATURE),
             )
         )
+        retries = int(
+            _setting(
+                environment,
+                dotenv,
+                "HMDA_PROVIDER_RETRIES",
+                str(DEFAULT_PROVIDER_RETRIES),
+            )
+        )
+        retry_backoff = float(
+            _setting(
+                environment,
+                dotenv,
+                "HMDA_PROVIDER_RETRY_BACKOFF_SECONDS",
+                str(DEFAULT_PROVIDER_RETRY_BACKOFF_SECONDS),
+            )
+        )
     except ValueError as exc:
         raise ConfigurationError("Provider numeric settings must be valid numbers") from exc
 
@@ -115,4 +141,6 @@ def load_provider_settings(
         ).rstrip("/"),
         timeout_seconds=timeout,
         temperature=temperature,
+        max_retries=retries,
+        retry_backoff_seconds=retry_backoff,
     )

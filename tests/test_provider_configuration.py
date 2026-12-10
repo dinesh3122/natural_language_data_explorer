@@ -10,6 +10,7 @@ from hmda_explorer.config import (
 )
 from hmda_explorer.providers.contract import ContractError, create_provider
 from hmda_explorer.providers.ollama import OllamaProvider
+from hmda_explorer.providers.contract import RetryingProvider
 
 
 def test_dotenv_settings_are_loaded_and_process_environment_wins(tmp_path: Path):
@@ -33,6 +34,7 @@ def test_dotenv_settings_are_loaded_and_process_environment_wins(tmp_path: Path)
     assert settings.ollama_base_url == "http://example.test:11434"
     assert settings.timeout_seconds == 12
     assert settings.temperature == 0.2
+    assert settings.max_retries == 3
 
 
 def test_default_settings_use_llama3_without_a_dotenv_file(tmp_path: Path):
@@ -48,7 +50,8 @@ def test_invalid_provider_settings_are_rejected():
 
 def test_factory_selects_ollama_without_model_specific_contract_changes():
     provider = create_provider(ProviderSettings(model="alternate-model"))
-    assert isinstance(provider, OllamaProvider)
+    assert isinstance(provider, RetryingProvider)
+    assert isinstance(provider.provider, OllamaProvider)
     assert provider.model_name == "alternate-model"
 
 

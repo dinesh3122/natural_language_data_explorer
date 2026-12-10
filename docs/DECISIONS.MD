@@ -69,6 +69,21 @@ under `src/hmda_explorer/providers/` and implement the stable `LLMProvider`
 interface. Changing models within an existing provider must not require a new
 file or edits to the contract.
 
+## D-011 — Use a shared retry wrapper for provider generation
+
+Status: `Accepted` · Date: 2026-12-09
+
+Provider generation can fail transiently because of a local service restart,
+timeout, malformed model output, or another provider-level error. Wrap every
+provider selected by the factory in `RetryingProvider`, using three retries
+after the initial attempt and exponential backoff by default. The policy is
+configured through `HMDA_PROVIDER_RETRIES` and
+`HMDA_PROVIDER_RETRY_BACKOFF_SECONDS`; health checks remain single-pass.
+
+This keeps retry behavior consistent across providers and prevents each adapter
+from implementing a different policy. SQL validation remains downstream and is
+not bypassed by retries.
+
 ## Recording future decisions
 
 Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.

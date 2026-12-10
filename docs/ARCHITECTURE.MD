@@ -87,6 +87,9 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
   selection comes from `.env` settings such as `HMDA_PROVIDER` and
   `HMDA_MODEL`. The initial provider-selection function lives alongside the
   contract in `providers/contract.py`; it is not part of the stable interface.
+  The selector wraps every adapter in `RetryingProvider`, which performs three
+  retries after the initial generation attempt by default. Health checks remain
+  single-pass so dependency outages are reported promptly.
 - `src/hmda_explorer/query`: planned prompt construction, structured plan,
   guardrails, executor, and answer components.
 - `src/hmda_explorer/api`: planned health routes and core query route.

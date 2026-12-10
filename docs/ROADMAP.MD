@@ -45,6 +45,7 @@ Completed:
 - Implement the initial Ollama adapter for `llama3:latest`.
 - Add malformed-output and unavailable-provider handling at the adapter
   boundary.
+- Apply the shared three-retry generation policy to every provider adapter.
 - Run a live smoke test that produces a structured plan when Ollama is
   available.
 

@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Literal, Mapping
+import time
+from typing import Any, Callable, Literal, Mapping
 
 
 Scalar = str | int | float | bool | None
@@ -18,6 +19,10 @@ QueryKind = Literal["query", "clarification", "refusal"]
 
 class ContractError(ValueError):
     """Raised when a provider request or response violates the contract."""
+
+
+class ProviderError(RuntimeError):
+    """Raised when a provider cannot produce a result."""
 
 
 def _require_text(value: Any, name: str) -> str:
@@ -188,6 +193,50 @@ class LLMProvider(ABC):
         raise NotImplementedError
 
 
+class RetryingProvider(LLMProvider):
+    """Apply one shared retry policy to every provider implementation."""
+
+    def __init__(
+        self,
+        provider: LLMProvider,
+        *,
+        max_retries: int = 3,
+        backoff_seconds: float = 0.25,
+        sleeper: Callable[[float], None] = time.sleep,
+    ):
+        if max_retries < 0:
+            raise ContractError("max_retries cannot be negative")
+        if backoff_seconds < 0:
+            raise ContractError("backoff_seconds cannot be negative")
+        self.provider = provider
+        self.max_retries = max_retries
+        self.backoff_seconds = backoff_seconds
+        self._sleeper = sleeper
+
+    @property
+    def provider_name(self) -> str:
+        return self.provider.provider_name
+
+    @property
+    def model_name(self) -> str:
+        return self.provider.model_name
+
+    def generate(self, provider_request: ProviderRequest) -> ProviderResult:
+        """Retry provider failures three times by default, then re-raise."""
+        for attempt in range(self.max_retries + 1):
+            try:
+                return self.provider.generate(provider_request)
+            except ProviderError:
+                if attempt >= self.max_retries:
+                    raise
+                self._sleeper(self.backoff_seconds * (2**attempt))
+        raise AssertionError("retry loop exited without a provider result")
+
+    def health(self) -> ProviderHealth:
+        """Run health once so outages are reported promptly."""
+        return self.provider.health()
+
+
 def create_provider(settings: Any | None = None) -> LLMProvider:
     """Create the configured provider without changing the contract per model.
 
@@ -205,5 +254,9 @@ def create_provider(settings: Any | None = None) -> LLMProvider:
     if settings.provider == "ollama":
         from .ollama import OllamaProvider
 
-        return OllamaProvider(settings)
+        return RetryingProvider(
+            OllamaProvider(settings),
+            max_retries=settings.max_retries,
+            backoff_seconds=settings.retry_backoff_seconds,
+        )
     raise ContractError(f"Unsupported provider: {settings.provider!r}")
