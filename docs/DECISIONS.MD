@@ -22,9 +22,12 @@ The first model-facing contract is a one-row-per-application semantic view. Raw 
 
 ## D-004 — Use an interchangeable LLM provider boundary
 
-Status: `Accepted` · Date: 2026-12-09
+Status: `Superseded by D-020` · Date: 2026-12-09
 
-Start with the locally installed Ollama model `llama3:latest` to avoid credentials and keep the demo reproducible. Provider and model selection must be configuration-driven, and evaluation records must include model settings. A hosted or smaller model can be compared later without changing the data, validation, or execution pipeline.
+The original implementation started with the locally installed Ollama model
+`llama3:latest` to avoid credentials and keep the demo reproducible. Provider
+and model selection must be configuration-driven, and evaluation records must
+include model settings. The hosted-provider choice is recorded in D-020.
 
 ## D-005 — Providers return structured query plans, not results
 
@@ -58,20 +61,21 @@ For age, DTI, and other range-like fields, preserve the published value and expo
 
 ## D-010 — Configure model selection and isolate provider adapters
 
-Status: `Accepted` · Date: 2026-12-09
+Status: `Superseded by D-030` · Date: 2026-12-09
 
 Model and provider selection are runtime configuration, not changes to the
 provider contract. The local `.env` file will provide values such as
-`HMDA_PROVIDER=ollama` and `HMDA_MODEL=llama3:latest`. The initial provider
-selection function may live alongside the contract to keep the small demo
-compact. Each additional provider must be implemented in its own adapter file
-under `src/hmda_explorer/providers/` and implement the stable `LLMProvider`
-interface. Changing models within an existing provider must not require a new
-file or edits to the contract.
+`HMDA_PROVIDER=openai` and `HMDA_MODEL=gpt-6.1-sol`. The initial provider
+selection function lives in `providers/factory.py`. Each additional provider
+must be implemented in its own adapter file under
+`src/hmda_explorer/providers/` and implement the stable `LLMProvider`
+interface or the shared `StructuredQueryPlanProvider` base when it returns
+the standard query-plan JSON. Changing models within an existing provider must
+not require a new file or edits to the contract.
 
 ## D-011 — Use a shared retry wrapper for provider generation
 
-Status: `Accepted` · Date: 2026-12-09
+Status: `Superseded by D-030` · Date: 2026-12-09
 
 Provider generation can fail transiently because of a local service restart,
 timeout, rate limit, or server error. Wrap every provider selected by the
@@ -102,7 +106,7 @@ enabled and is disabled by default.
 
 Status: `Accepted` · Date: 2026-12-09
 
-Use one explicit `QUERY_PLAN_JSON_SCHEMA` for Ollama's structured-output
+Use one explicit `QUERY_PLAN_JSON_SCHEMA` for each provider's structured-output
 request and for local response validation. Require the six contract fields,
 their exact types, and no additional properties. Follow schema validation with
 `QueryPlan` semantic validation. A single bounded repair attempt is available
@@ -136,7 +140,7 @@ Evidence: `src/hmda_explorer/query/guardrails.py`,
 
 ## D-015 — Use a synchronous FastAPI service with deterministic formatting
 
-Status: `Accepted` · Date: 2026-12-09
+Status: `Superseded by D-029` · Date: 2026-12-09
 
 Use FastAPI for the local API router and keep the query path synchronous:
 question intake, provider generation, SQL validation, SQLite execution, and
@@ -146,10 +150,11 @@ model. Expose the generated SQL and bound parameters because the dataset is
 public and query transparency is a core product requirement.
 
 The answer formatter summarizes verified execution results deterministically;
-it does not make a second model call or invent facts. The API includes live and
-readiness health checks, but authentication is intentionally out of scope for
-this local take-home demo. Async execution, authentication, and background jobs
-remain possible future extensions if the deployment context changes.
+the later D-029 decision adds an optional provider rewrite for readability
+without changing the factual boundary. The API includes live and readiness
+health checks, but authentication is intentionally out of scope for this local
+take-home demo. Async execution, authentication, and background jobs remain
+possible future extensions if the deployment context changes.
 
 Evidence: `src/hmda_explorer/query/service.py`,
 `src/hmda_explorer/query/answer_formatter.py`,
@@ -207,6 +212,336 @@ known dataset limitations.
 Evidence: `src/hmda_explorer/query/preflight.py`,
 `src/hmda_explorer/query/preflight_rules.py`, and the preflight/query-service
 tests.
+
+## D-019 — Retrieve compact schema context while keeping the full catalog authoritative
+
+Status: `Superseded by D-027` · Date: 2026-12-09
+
+Do not send all 220 application-view fields to the model on every request. Build
+retrieval documents from the HMDA manifest and rank them with deterministic
+SQLite FTS5/BM25 search over official names, descriptions, aliases, published
+labels, and companion semantics. When a base field is selected, include its
+numeric, status, range, label, or boolean companions as one semantic group.
+
+Lexical retrieval is the default because it is local, inspectable, fast, and
+does not require another model. An optional hybrid mode adds cached cosine
+similarity from the local `nomic-embed-text:latest` Ollama embedding model for
+paraphrases. If embeddings are unavailable, hybrid mode falls back to lexical
+retrieval. Retrieval scores include explicit synonym matches, companion
+availability, and status wording; low-confidence competing concepts produce a
+clarification rather than silently selecting a field.
+
+The retrieved schema controls only model context. The complete catalog remains
+the source of truth for SQL column allowlists, field types, companion
+relationships, status semantics, and database validation. This separation
+prevents retrieval errors from becoming a security boundary. A schema character
+budget, Ollama context window, and maximum output budget prevent an oversized
+prompt from silently consuming the model context.
+
+Consequences: the model sees less irrelevant context and receives the
+mixed-type semantics it needs, but retrieval becomes another observable source
+of failure. Retrieval results expose the selected concepts and scoring mode to
+the orchestration and test layers; production telemetry can record them without
+logging the full prompt. Phase 7 will compare lexical-only and hybrid retrieval
+on frozen cases before changing the default.
+
+Evidence: historical implementation in
+`src/hmda_explorer/query/schema_retrieval.py`; the current implementation is
+documented in D-027.
+
+## D-020 — Use OpenAI `gpt-6.1-sol` as the default provider
+
+Status: `Accepted` · Date: 2026-12-09
+
+Use OpenAI's `gpt-6.1-sol` as the default query-generation model, configured
+through `HMDA_PROVIDER=openai`, `HMDA_MODEL=gpt-6.1-sol`, and
+`OPENAI_API_KEY`. Keep the Ollama adapter available through
+`HMDA_PROVIDER=ollama` for local fallback and later model comparisons.
+
+The OpenAI adapter uses the Chat Completions structured-output interface and
+passes the same query-plan JSON Schema used by the application contract. The
+schema request is non-strict because parameter names are generated dynamically;
+local JSON Schema, query-plan, SQLGlot, and parameter validation remain
+mandatory. Provider errors, timeout handling, retries, and one-time repair
+behavior remain shared with the existing provider contract.
+
+This changes the default operational requirement from a local model to an
+OpenAI API key, but provides a stronger initial text-to-SQL model while
+preserving provider interchangeability. The dataset remains public and no API
+key may be committed.
+
+Evidence: `src/hmda_explorer/providers/openai.py`,
+`src/hmda_explorer/providers/contract.py`, `.env.example`, and the OpenAI
+provider tests.
+
+## D-021 — Expand the safe analytical-function allowlist
+
+Status: `Superseded by D-024` · Date: 2026-12-09
+
+Allow deterministic conditional, null, type, string, date/time, numeric,
+aggregate, and analytical-window functions needed for a comprehensive HMDA
+explorer. The expanded set includes `CASE`, `IIF`, `IFNULL`, `TYPEOF`,
+`REPLACE`, `INSTR`, `LTRIM`, `RTRIM`, `TIME`, `DATETIME`, `JULIANDAY`,
+`CEIL`, `FLOOR`, `MOD`, `TOTAL`, `NTILE`, `NTH_VALUE`, `PERCENT_RANK`, and
+`CUME_DIST`, in addition to the existing functions.
+
+The policy still rejects functions outside the explicit allowlist, including
+file/system access, extension loading, arbitrary user-defined functions, and
+nondeterministic functions. Each newly allowed function is covered by SQLGlot
+validation tests, and the current SQLite runtime was checked for support.
+
+Evidence: `src/hmda_explorer/query/guardrails.py` and
+`tests/test_guardrails.py`.
+
+## D-022 — Show failed SQL as a diagnostic without conflating execution status
+
+Status: `Accepted` · Date: 2026-12-09
+
+When provider-generated SQL fails SQLGlot validation, include the rejected SQL,
+guardrail code, and reason in the API error response. The Streamlit UI renders
+the SQL in a clearly labeled “Rejected SQL (not executed)” section. When a
+validated read-only query fails or times out in SQLite, include its SQL in the
+execution error and label it as SQL associated with the failure instead. This
+helps users and developers understand failures such as unknown columns,
+unparameterized values, and database errors without hiding useful debugging
+context.
+
+Rejected statements never reach the executor. Execution failures expose no
+database stack trace. Provider prompts, credentials, and internal stack traces
+are not included. Provider-output validation failures that do not contain SQL
+continue to return only their safe reason.
+
+Evidence: `src/hmda_explorer/query/service.py`,
+`src/hmda_explorer/api/router.py`, `src/hmda_explorer/ui/rendering.py`, and
+the API/service/UI client tests.
+
+## D-023 — Permit safe SQL constants while parameterizing user values
+
+Status: `Superseded by D-024` · Date: 2026-12-09
+
+Allow numeric literals needed for fixed SQL structure and arithmetic, including
+numeric values inside `CASE`, `COALESCE`, `NULLIF`, and percentage expressions.
+Allow the SQL constants `NULL`, `TRUE`, and `FALSE`. Continue requiring named
+parameters for user-provided strings, dates, categories, and thresholds as a
+generation preference. Validate numeric `LIMIT` and `OFFSET` values and enforce
+separate policy bounds.
+
+This avoids rejecting valid analytical SQL such as a percentage calculation
+while preserving the distinction between fixed query structure and user data.
+Table/column allowlists, function allowlists, single-statement enforcement,
+read-only restrictions, and comment/write/DDL protections are unchanged. A
+deterministic SQL compiler from an intermediate representation remains a
+future improvement; the current guardrail does not rewrite generated SQL.
+
+Evidence: `src/hmda_explorer/query/guardrails.py` and
+`tests/test_guardrails.py`.
+
+## D-024 — Keep hard SQL safety controls minimal and explicit
+
+Status: `Accepted` · Date: 2026-12-09
+
+Use SQLGlot to enforce the minimum safety boundary: one SQLite statement, only
+`SELECT`/`WITH ... SELECT`, curated table and column allowlists, explicit denial
+of dangerous file/system/extension functions, read-only database execution,
+and timeout/row/cell/SQL-length budgets. Permit standard SQLite functions and
+ordinary string or numeric literals so valid analytical queries are not rejected
+for stylistic reasons. Named parameters remain preferred for user-provided
+values, but parameterization is not treated as the primary security boundary
+for this local read-only demo.
+
+Keep comments rejected as a defense-in-depth measure and retain existing
+restrictions on writes, DDL, multiple statements, unknown identifiers, and
+unbounded results. A stricter function allowlist remains available as an
+explicit policy override, but is no longer the default.
+
+Evidence: `src/hmda_explorer/query/guardrails.py`,
+`src/hmda_explorer/query/executor.py`, and `tests/test_guardrails.py`.
+
+## D-025 — Split provider contracts from shared implementation layers
+
+Status: `Superseded by D-030` · Date: 2026-12-09
+
+Keep `contract.py` focused on stable request/result/error/interface types.
+Place query-plan schema and parsing in `query_plan.py`, prompts in
+`prompts.py`, HTTP transport in `http.py`, the shared structured-generation
+lifecycle in `base.py`, retries in `retry.py`, and provider selection in
+`factory.py`. Keep `ollama.py` and `openai.py` responsible only for their
+API-specific endpoint payloads, authentication, response extraction, usage
+mapping, and health checks.
+
+This removes duplicated behavior and keeps the contract module readable. The
+tradeoff is more provider modules and import boundaries, so the shared
+generation tests must exercise every adapter. Adding a provider still requires
+a new adapter file and factory registration, but does not require
+reimplementing the shared lifecycle.
+
+Evidence: `src/hmda_explorer/providers/contract.py`,
+`src/hmda_explorer/providers/query_plan.py`,
+`src/hmda_explorer/providers/prompts.py`,
+`src/hmda_explorer/providers/http.py`,
+`src/hmda_explorer/providers/base.py`,
+`src/hmda_explorer/providers/retry.py`,
+`src/hmda_explorer/providers/factory.py`,
+`src/hmda_explorer/providers/ollama.py`,
+`src/hmda_explorer/providers/openai.py`, and the provider tests.
+
+## D-026 — Use bounded session-only conversational context
+
+Status: `Accepted` · Date: 2026-12-10
+
+Support follow-up questions by sending the last five complete UI exchanges
+with each request. The context contains only displayed user questions and
+successful or clarification natural-language answers. It excludes SQL,
+parameters, result rows, assumptions, provider errors, refusals, and
+diagnostics. Streamlit remains the source of session state; the API does not
+persist conversations.
+
+The current question is authoritative when it conflicts with history.
+Historical context is provided to schema retrieval through prior user
+questions and to the provider prompt as explicitly non-authoritative context.
+The existing preflight, SQLGlot guardrails, and read-only executor still
+process only the newly generated plan.
+
+This enables references such as “what about Santa Barbara?” without adding
+server-side session storage or leaking query details back into the prompt. The
+tradeoff is a larger prompt and possible ambiguity when a follow-up is too
+short; bounded context and clarification behavior limit that risk.
+
+Evidence: `src/hmda_explorer/ui/context.py`,
+`src/hmda_explorer/ui/app.py`, `src/hmda_explorer/api/router.py`,
+`src/hmda_explorer/query/service.py`, `src/hmda_explorer/providers/contract.py`,
+`src/hmda_explorer/query/prompts.py`, and the context/API/service tests.
+
+## D-027 — Use default hybrid individual-column retrieval with a permanent Cohere cache
+
+Status: `Accepted` · Date: 2026-12-10
+
+Retrieve individual application fields rather than grouped concepts. For each
+field, verify that the HMDA dictionary supplies a description and that every
+categorical field has published labels. Build one searchable text containing
+the field's official name and aliases, description, dictionary labels, and up
+to three useful observed labels from the two-county 2024 dataset. Use that same
+text for SQLite FTS5/BM25 and for semantic document embedding.
+
+Use Cohere `embed-v5.0-pro` through the Python SDK with `CO_API_KEY` from the
+environment. Generate 1024-dimensional document vectors once with
+`input_type="search_document"` and store them in the committed,
+column-addressable CSV `data/hmda_column_embeddings.csv`. At request time,
+embed only the current query with `input_type="search_query"`; never regenerate
+the document vectors. The cache records the model, dimension, searchable text,
+manifest version, and text hash so it is portable and inspectable. Model and
+dimension mismatches fail immediately; manifest/text drift is recorded but is
+not rejected automatically because the project deliberately treats the cache
+as a permanent recoverable artifact. Regeneration is an explicit operator
+action.
+
+Fuse BM25 and cosine-semantic rankings with reciprocal rank fusion using
+`k=60`, select the top 20 individual fields, and cap the resulting provider
+schema at 24,000 characters. If the runtime query-embedding call fails, use
+BM25 alone so the local demo remains usable. A missing or malformed permanent
+cache is a startup/configuration error. The complete schema catalog remains
+authoritative for SQL allowlists and validation; retrieval never grants access
+to a field that the catalog does not allow.
+
+Alternatives considered were lexical-only retrieval, local Ollama embeddings,
+Vercel Voyage embeddings, and automatic companion-group expansion. Lexical-only
+retrieval misses paraphrases; local/Ollama and Voyage would add a different
+model dependency than the selected Cohere service; and group expansion can
+consume the limited provider context with irrelevant columns. Individual
+retrieval is more precise, while the tradeoff is a runtime query-embedding
+dependency and the need to maintain a committed cache. The 16,384-token
+provider context, 1,024-token output, 48,000-character prompt, and 24,000-
+character schema budgets make that tradeoff bounded.
+
+Evidence: `src/hmda_explorer/query/schema_retrieval.py`,
+`src/hmda_explorer/data/embeddings.py`,
+`scripts/generate_hmda_embeddings.py`, `data/hmda_lar_dictionary_2024.json`,
+`data/hmda_column_embeddings.csv`, and the retrieval/schema tests.
+
+## D-028 — Query categorical labels, not raw HMDA codes
+
+Status: `Accepted` · Date: 2026-12-10
+
+Keep categorical source codes losslessly in `hmda_raw` and
+`hmda_normalized`, but remove those base code columns from the
+`v_hmda_applications` model-facing view whenever a dictionary `_label`
+companion exists. The application queries human-readable label companions or
+derived semantic fields such as `derived_ethnicity`. Raw codes remain available
+to ingestion, audit, data-quality reporting, and future export workflows, not
+to generated user SQL.
+
+Add dictionary-backed categorical domains to the guardrail policy. Reject
+attempts to use a hidden raw code column and reject parameter or literal values
+that are not published labels for a visible categorical column. This converts
+the previous silent-zero failure mode into an explicit validation error. The
+provider prompt also tells the model to prefer derived fields for broad
+questions and label companions for slot-specific questions.
+
+The tradeoff is that exact code-level analysis is no longer available through
+the initial text-to-SQL surface. That is acceptable for this user-facing demo:
+labels answer the same analytical questions more safely, while the raw and
+normalized layers preserve the information for controlled internal workflows.
+
+Evidence: `src/hmda_explorer/schema.py`,
+`src/hmda_explorer/data/bootstrap.py`,
+`src/hmda_explorer/query/guardrails.py`,
+`src/hmda_explorer/query/prompts.py`, and the schema/bootstrap/guardrail
+tests.
+
+## D-029 — Use provider-grounded answer synthesis after execution
+
+Status: `Accepted` · Date: 2026-12-10
+
+Keep deterministic formatting as the factual boundary, then give the same
+configured provider an `AnswerRequest` containing the original user question,
+the deterministic formatted result, and verified assumptions. Ask for a concise
+plain-language answer that explains grouped rows, counts, percentages, and
+comparisons without repeating SQL aliases. The answer prompt does not include
+SQL for generation and the provider has no authority to execute or alter the
+validated query.
+
+Answer synthesis is presentation-only. If the provider is unavailable, times
+out, fails configuration, or returns empty output, return the deterministic
+summary instead. The client retries only transport and timeout errors. This
+preserves a correct, inspectable answer path while improving the readability of
+results such as county-by-county aggregates. The UI and API continue to expose
+the generated SQL, parameters, rows, and assumptions so the natural-language
+answer can be verified.
+
+Alternatives considered were keeping only the deterministic summary, sending
+raw result rows to a second model, or allowing the model to regenerate SQL.
+The deterministic-only option is less readable; raw rows consume more context
+than the bounded summary; and regenerating SQL would blur the trust boundary.
+
+Evidence: `src/hmda_explorer/providers/contract.py`,
+`src/hmda_explorer/providers/client.py`,
+`src/hmda_explorer/query/prompts.py`,
+`src/hmda_explorer/query/service.py`, and the provider/query-service tests.
+
+## D-030 — Consolidate provider connections into one client module
+
+Status: `Accepted` · Date: 2026-12-10
+
+Keep only `providers/contract.py` and `providers/client.py` in the provider
+package. The contract contains stable request/result/error/interface types.
+The client contains provider selection, OpenAI and Ollama endpoint payloads,
+HTTP transport, timeout cleanup, structured-output parsing, answer synthesis,
+health checks, and inline retries. Query-plan validation and prompt construction
+belong in `query/query_plan.py` and `query/prompts.py` because they describe the
+query pipeline rather than a network connection.
+
+Retries remain client behavior rather than a wrapper object: each transient
+transport or timeout failure is retried up to the configured limit with
+exponential backoff, while malformed model output and configuration errors fail
+without retry. This reduces indirection and keeps the provider boundary easy to
+trace. The tradeoff is that adding a provider requires editing the consolidated
+client branch and its tests, but it avoids a proliferation of nearly identical
+adapter, transport, factory, and retry modules for this small application.
+
+Evidence: `src/hmda_explorer/providers/contract.py`,
+`src/hmda_explorer/providers/client.py`,
+`src/hmda_explorer/query/query_plan.py`,
+`src/hmda_explorer/query/prompts.py`, and the provider tests.
 
 ## Recording future decisions
 

@@ -5,21 +5,25 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal, Mapping
+from typing import Any, Literal, Mapping, Sequence
 from uuid import uuid4
 
 from ..providers.contract import (
+    AnswerRequest,
+    ConversationMessage,
+    MAX_CONVERSATION_EXCHANGES,
+    MAX_CONVERSATION_MESSAGES,
     LLMProvider,
     ProviderError,
     ProviderHealth,
     ProviderRequest,
-    QueryKind,
-    Scalar,
 )
+from .query_plan import QueryKind, Scalar
 from .answer_formatter import AnswerFormatter
 from .executor import ExecutionResult, ReadOnlyExecutor
-from .guardrails import GuardrailPolicy, validate_query_plan
+from .guardrails import GuardrailError, GuardrailPolicy, validate_query_plan
 from .preflight import PreflightChecker
+from .schema_retrieval import SchemaRetriever, create_schema_retriever
 
 
 class QueryServiceInputError(ValueError):
@@ -62,6 +66,7 @@ class QueryService:
         guardrail_policy: GuardrailPolicy | None = None,
         answer_formatter: AnswerFormatter | None = None,
         preflight_checker: PreflightChecker | None = None,
+        schema_retriever: SchemaRetriever | None = None,
         max_result_rows: int = 100,
         max_question_length: int = 2_000,
     ):
@@ -76,12 +81,27 @@ class QueryService:
         )
         self.answer_formatter = answer_formatter or AnswerFormatter()
         self.preflight_checker = preflight_checker or PreflightChecker(catalog)
+        if schema_retriever is not None:
+            self.schema_retriever = schema_retriever
+        elif hasattr(catalog, "fields"):
+            self.schema_retriever = create_schema_retriever(catalog)
+        else:
+            # Keep lightweight test/demonstration catalogs compatible with the
+            # service; the production catalog always exposes the full manifest.
+            self.schema_retriever = None
         self.max_result_rows = max_result_rows
         self.max_question_length = max_question_length
 
-    def run(self, question: str, *, request_id: str | None = None) -> QueryServiceResponse:
+    def run(
+        self,
+        question: str,
+        *,
+        request_id: str | None = None,
+        conversation: Sequence[ConversationMessage] = (),
+    ) -> QueryServiceResponse:
         question = self._validate_question(question)
         request_id = self._request_id(request_id)
+        conversation = self._validate_conversation(conversation)
         preflight = self.preflight_checker.check(question)
         if preflight.decision == "clarification":
             return QueryServiceResponse(
@@ -91,11 +111,28 @@ class QueryService:
                 answer=preflight.clarification,
                 clarification=preflight.clarification,
             )
+        retrieval = (
+            self.schema_retriever.retrieve(
+                self._retrieval_question(question, conversation)
+            )
+            if self.schema_retriever is not None
+            else None
+        )
+        if retrieval is not None and retrieval.decision == "clarification":
+            return QueryServiceResponse(
+                request_id=request_id,
+                question=question,
+                kind="clarification",
+                answer=retrieval.clarification,
+                clarification=retrieval.clarification,
+            )
         provider_request = ProviderRequest.from_catalog(
             request_id=request_id,
             question=question,
             catalog=self.catalog,
             max_result_rows=self.max_result_rows,
+            schema=None if retrieval is None else retrieval.schema,
+            conversation=conversation,
         )
         provider_result = self.provider.generate(provider_request)
         plan = provider_result.plan
@@ -119,7 +156,12 @@ class QueryService:
                 refusal_reason=plan.refusal_reason,
             )
 
-        validated = validate_query_plan(plan, self.guardrail_policy)
+        try:
+            validated = validate_query_plan(plan, self.guardrail_policy)
+        except GuardrailError as error:
+            # The SQL is useful for debugging and user correction, but remains
+            # explicitly marked as rejected and is never passed to the executor.
+            raise GuardrailError(error.code, error.message, sql=plan.sql) from error
         execution = self.executor.execute(validated)
         return self._query_response(
             request_id=request_id,
@@ -191,6 +233,40 @@ class QueryService:
             )
         return question
 
+    @staticmethod
+    def _validate_conversation(
+        conversation: Sequence[ConversationMessage],
+    ) -> tuple[ConversationMessage, ...]:
+        if not isinstance(conversation, Sequence):
+            raise QueryServiceInputError("conversation must be a sequence")
+        conversation = tuple(conversation)
+        if len(conversation) > MAX_CONVERSATION_MESSAGES:
+            raise QueryServiceInputError(
+                "conversation cannot contain more than "
+                f"{MAX_CONVERSATION_EXCHANGES} exchanges"
+            )
+        if len(conversation) % 2:
+            raise QueryServiceInputError(
+                "conversation must contain complete user/assistant exchanges"
+            )
+        if any(not isinstance(item, ConversationMessage) for item in conversation):
+            raise QueryServiceInputError(
+                "conversation contains an invalid message"
+            )
+        return conversation
+
+    @staticmethod
+    def _retrieval_question(
+        question: str,
+        conversation: Sequence[ConversationMessage],
+    ) -> str:
+        prior_questions = [
+            message.content
+            for message in conversation
+            if message.role == "user"
+        ]
+        return "\n".join([question, *prior_questions])
+
     def _request_id(self, request_id: str | None) -> str:
         if request_id is None:
             return str(uuid4())
@@ -206,14 +282,32 @@ class QueryService:
         plan: Any,
         execution: ExecutionResult,
     ) -> QueryServiceResponse:
+        deterministic_answer = self.answer_formatter.format(
+            execution,
+            assumptions=plan.assumptions,
+        )
+        answer = deterministic_answer
+        try:
+            answer_result = self.provider.generate_answer(
+                AnswerRequest(
+                    request_id=request_id,
+                    question=question,
+                    formatted_result=deterministic_answer,
+                    assumptions=tuple(plan.assumptions),
+                )
+            )
+            answer = answer_result.answer
+        except (ProviderError, NotImplementedError):
+            # Answer synthesis improves readability but must never make a
+            # verified query result unavailable. The deterministic summary is
+            # the safe fallback for unavailable or unsupported answer models.
+            answer = deterministic_answer
+
         return QueryServiceResponse(
             request_id=request_id,
             question=question,
             kind="query",
-            answer=self.answer_formatter.format(
-                execution,
-                assumptions=plan.assumptions,
-            ),
+            answer=answer,
             sql=plan.sql,
             parameters=dict(plan.parameters),
             assumptions=plan.assumptions,

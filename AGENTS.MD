@@ -6,7 +6,10 @@ This repository contains the implementation for the HMDA natural-language data e
 
 - All implementation, tests, documentation, evaluation artifacts, and other deliverables belong under `take_home/`.
 - `QueryPilot-main/` is a read-only reference project. Do not edit, rename, delete, or reformat it.
-- Do not commit the supplied raw dataset, generated local databases, API keys, credentials, or other secrets.
+- The supplied public 2024 LA/Santa Barbara county CSV, generated HMDA JSON
+  dictionary, and committed column-embedding CSV are intentional tracked
+  inputs. Do not commit the source dictionary PDF, generated local databases,
+  API keys, credentials, or other secrets.
 - Before making changes, inspect `git status` and preserve unrelated user work.
 
 ## The living documents
@@ -60,8 +63,8 @@ At the end of every completed roadmap phase:
 3. Commit the complete, intended phase change to the repository.
 4. Push the phase commit to the configured remote repository.
 
-Do not include raw datasets, generated databases, credentials, or secrets in a
-phase commit. If a push is unavailable, report the reason and leave the local
-commit ready to push; do not claim the phase is fully synchronized until the
-push succeeds.
+Do not include unapproved raw datasets, generated databases, credentials, or
+secrets in a phase commit. The scoped public county CSV is approved above. If
+a push is unavailable, report the reason and leave the local commit ready to
+push; do not claim the phase is fully synchronized until the push succeeds.
 

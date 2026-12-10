@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from hmda_explorer.providers.contract import QueryPlanValidationError
+from hmda_explorer.query.guardrails import GuardrailError
 from hmda_explorer.query.service import QueryServiceResponse, ReadinessReport
 from hmda_explorer.api.router import create_app
 
@@ -9,8 +10,10 @@ class StubService:
     def __init__(self, response=None, error=None):
         self.response = response
         self.error = error
+        self.conversation = None
 
-    def run(self, question, request_id=None):
+    def run(self, question, request_id=None, conversation=()):
+        self.conversation = conversation
         if self.error:
             raise self.error
         return self.response
@@ -76,10 +79,88 @@ def test_api_maps_query_plan_validation_to_422():
     assert response.json()["error"]["type"] == "query_plan_validation"
 
 
+def test_api_includes_rejected_sql_in_query_plan_validation_error():
+    rejected_sql = (
+        "SELECT COUNT(*) FROM v_hmda_applications "
+        "WHERE co = 'Hispanic or Latino'"
+    )
+    client = TestClient(
+        create_app(
+            StubService(
+                error=GuardrailError(
+                    "unknown_column",
+                    "Column is not allowlisted: co",
+                    sql=rejected_sql,
+                )
+            )
+        )
+    )
+
+    response = client.post("/api/v1/query", json={"question": "Hispanic share"})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "unknown_column"
+    assert response.json()["error"]["sql"] == rejected_sql
+
+
 def test_api_rejects_invalid_request_shape():
     client = TestClient(create_app(StubService(response=response())))
 
     result = client.post("/api/v1/query", json={"question": ""})
+
+    assert result.status_code == 422
+    assert result.json()["error"]["type"] == "request_validation"
+
+
+def test_api_forwards_natural_language_conversation_context():
+    service = StubService(response=response())
+    client = TestClient(create_app(service))
+
+    result = client.post(
+        "/api/v1/query",
+        json={
+            "question": "What about Santa Barbara?",
+            "conversation": [
+                {"role": "user", "content": "How many applications were approved?"},
+                {"role": "assistant", "content": "There were 12 applications."},
+            ],
+        },
+    )
+
+    assert result.status_code == 200
+    assert [(item.role, item.content) for item in service.conversation] == [
+        ("user", "How many applications were approved?"),
+        ("assistant", "There were 12 applications."),
+    ]
+
+
+def test_api_rejects_more_than_five_conversation_exchanges():
+    client = TestClient(create_app(StubService(response=response())))
+    conversation = [
+        {"role": role, "content": f"{role} message {index}"}
+        for index in range(11)
+        for role in (("user", "assistant")[index % 2],)
+    ]
+
+    result = client.post(
+        "/api/v1/query",
+        json={"question": "Follow up", "conversation": conversation},
+    )
+
+    assert result.status_code == 422
+    assert result.json()["error"]["type"] == "request_validation"
+
+
+def test_api_rejects_incomplete_conversation_exchange():
+    client = TestClient(create_app(StubService(response=response())))
+
+    result = client.post(
+        "/api/v1/query",
+        json={
+            "question": "Follow up",
+            "conversation": [{"role": "user", "content": "Prior question"}],
+        },
+    )
 
     assert result.status_code == 422
     assert result.json()["error"]["type"] == "request_validation"

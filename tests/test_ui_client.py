@@ -43,6 +43,7 @@ def test_api_client_exposes_structured_api_errors():
                     "type": "query_plan_validation",
                     "message": "Unknown column",
                     "code": "unknown_column",
+                    "sql": "SELECT co FROM v_hmda_applications LIMIT 1",
                 }
             },
         )
@@ -54,7 +55,39 @@ def test_api_client_exposes_structured_api_errors():
     assert error.value.status_code == 422
     assert error.value.error_type == "query_plan_validation"
     assert error.value.code == "unknown_column"
+    assert error.value.sql == "SELECT co FROM v_hmda_applications LIMIT 1"
     assert str(error.value) == "Unknown column"
+
+
+def test_api_client_posts_conversation_context():
+    def handler(request):
+        assert json.loads(request.content) == {
+            "question": "What about Santa Barbara?",
+            "conversation": [
+                {
+                    "role": "user",
+                    "content": "How many applications were approved?",
+                },
+                {"role": "assistant", "content": "There were 12 applications."},
+            ],
+        }
+        return httpx.Response(
+            200,
+            json={"kind": "query", "answer": "4", "request_id": "req-2"},
+        )
+
+    response = client_for(handler).query(
+        "What about Santa Barbara?",
+        conversation=[
+            {
+                "role": "user",
+                "content": "How many applications were approved?",
+            },
+            {"role": "assistant", "content": "There were 12 applications."},
+        ],
+    )
+
+    assert response["answer"] == "4"
 
 
 def test_api_client_returns_not_ready_health_payload():

@@ -1,6 +1,7 @@
 import pytest
 
-from hmda_explorer.providers.contract import QueryPlan, QueryPlanValidationError
+from hmda_explorer.providers.contract import QueryPlanValidationError
+from hmda_explorer.query.query_plan import QueryPlan
 from hmda_explorer.query.guardrails import (
     GuardrailError,
     GuardrailPolicy,
@@ -81,20 +82,17 @@ def test_guardrails_enable_joins_ctes_subqueries_and_windows(policy):
             "SELECT unknown_column AS unknown_column FROM v_hmda_applications LIMIT 1",
             "unknown_column",
         ),
-        (
-            "SELECT * FROM v_hmda_applications WHERE county_code = '06037' LIMIT 1",
-            "literal_must_be_parameterized",
-        ),
         ("SELECT * FROM v_hmda_applications", "unbounded_result"),
         (
             "SELECT * FROM v_hmda_applications -- bypass\nLIMIT 1",
             "comments_not_allowed",
         ),
-        (
-            "SELECT LOAD_EXTENSION(:name) FROM v_hmda_applications LIMIT 1",
-            "unsafe_function",
-        ),
+        ("SELECT LOAD_EXTENSION(:name) FROM v_hmda_applications LIMIT 1", "unsafe_function"),
         ("SELECT * FROM v_hmda_applications LIMIT 101", "result_limit_exceeded"),
+        (
+            "SELECT * FROM v_hmda_applications LIMIT 10 OFFSET 10001",
+            "offset_exceeded",
+        ),
     ],
 )
 def test_guardrails_reject_unsafe_or_unbounded_sql(policy, sql, code):
@@ -132,6 +130,101 @@ def test_guardrails_allow_scalar_aggregate_without_limit(policy):
     }
 
 
+def test_guardrails_allow_numeric_constants_and_sql_constants(policy):
+    validated = validate(
+        "SELECT COUNT(*) AS total_applications, "
+        "COUNT(CASE WHEN derived_ethnicity = :ethnicity THEN 1 END) "
+        "AS hispanic_applications, "
+        "100.0 * COUNT(CASE WHEN derived_ethnicity = :ethnicity THEN 1 END) "
+        "/ NULLIF(COUNT(*), 0) AS hispanic_percentage "
+        "FROM v_hmda_applications",
+        policy,
+        {"ethnicity": "Hispanic or Latino"},
+    )
+    assert validated.sql.startswith("SELECT COUNT(*)")
+
+    validate(
+        "SELECT NULL, TRUE, FALSE, 2024 FROM v_hmda_applications LIMIT 1",
+        policy,
+    )
+
+
+def test_guardrails_reject_raw_coded_columns_in_favor_of_label_companions(policy):
+    with pytest.raises(GuardrailError) as error:
+        validate(
+            'SELECT COUNT(*) FROM v_hmda_applications '
+            'WHERE "applicant_ethnicity-1" = :ethnicity',
+            policy,
+            {"ethnicity": "Hispanic or Latino"},
+        )
+
+    assert error.value.code == "coded_column_not_queryable"
+    assert "applicant_ethnicity-1_label" in str(error.value)
+
+
+def test_guardrails_accept_label_companion_values_and_reject_unknown_labels(policy):
+    validate(
+        'SELECT COUNT(*) FROM v_hmda_applications '
+        'WHERE "applicant_ethnicity-1_label" = :ethnicity',
+        policy,
+        {"ethnicity": "Hispanic or Latino"},
+    )
+
+    with pytest.raises(GuardrailError) as error:
+        validate(
+            "SELECT COUNT(*) FROM v_hmda_applications "
+            "WHERE derived_ethnicity = :ethnicity",
+            policy,
+            {"ethnicity": "Hispanic"},
+        )
+
+    assert error.value.code == "invalid_categorical_value"
+
+
+def test_guardrails_validate_limit_and_offset_as_bounded_integers(policy):
+    validate(
+        "SELECT row_id FROM v_hmda_applications LIMIT :limit OFFSET :offset",
+        policy,
+        {"limit": 10, "offset": 25},
+    )
+
+    with pytest.raises(GuardrailError, match="OFFSET must be a bounded integer"):
+        validate(
+            "SELECT row_id FROM v_hmda_applications LIMIT 10 OFFSET '25'",
+            policy,
+        )
+
+    with pytest.raises(GuardrailError, match="OFFSET must be a bounded integer"):
+        validate(
+            "SELECT row_id FROM v_hmda_applications LIMIT 10 OFFSET -1",
+            policy,
+        )
+
+
+def test_guardrails_allow_string_literals_but_keep_named_parameters_supported(policy):
+    validated = validate(
+        "SELECT COUNT(*) FROM v_hmda_applications "
+        "WHERE derived_ethnicity = 'Hispanic or Latino'",
+        policy,
+    )
+    assert "Hispanic or Latino" in validated.sql
+
+
+def test_guardrails_allow_standard_sql_functions_and_deny_explicit_dangerous_ones(policy):
+    validate(
+        "SELECT GROUP_CONCAT(derived_ethnicity), JSON_TYPE('{}') "
+        "FROM v_hmda_applications LIMIT 1",
+        policy,
+    )
+
+    with pytest.raises(GuardrailError, match="explicitly denied") as error:
+        validate(
+            "SELECT READFILE('/tmp/example') FROM v_hmda_applications LIMIT 1",
+            policy,
+        )
+    assert error.value.code == "unsafe_function"
+
+
 def test_guardrails_allow_output_alias_in_ordering(policy):
     validated = validate(
         "SELECT county_name, COUNT(*) AS application_count "
@@ -140,4 +233,61 @@ def test_guardrails_allow_output_alias_in_ordering(policy):
         policy,
     )
     assert validated.features["window_functions"] == 0
+
+
+@pytest.mark.parametrize(
+    ("sql", "parameters"),
+    [
+        (
+            "SELECT CASE WHEN loan_amount_numeric > :threshold "
+            "THEN :high ELSE :low END FROM v_hmda_applications LIMIT 10",
+            {"threshold": 100, "high": "high", "low": "low"},
+        ),
+        (
+            "SELECT IIF(loan_amount_numeric > :threshold, :high, :low) "
+            "FROM v_hmda_applications LIMIT 10",
+            {"threshold": 100, "high": 1, "low": 0},
+        ),
+        (
+            "SELECT IFNULL(loan_amount_numeric, :fallback) "
+            "FROM v_hmda_applications LIMIT 10",
+            {"fallback": 0},
+        ),
+        (
+            "SELECT TYPEOF(loan_amount_numeric), REPLACE(county_name, :old, :new) "
+            "FROM v_hmda_applications LIMIT 10",
+            {"old": " County", "new": ""},
+        ),
+        (
+            "SELECT INSTR(county_name, :needle), LTRIM(county_name), "
+            "RTRIM(county_name) FROM v_hmda_applications LIMIT 10",
+            {"needle": "Los"},
+        ),
+        (
+            "SELECT TIME(:timestamp), DATETIME(:timestamp), "
+            "JULIANDAY(:timestamp) FROM v_hmda_applications LIMIT 1",
+            {"timestamp": "2024-01-01"},
+        ),
+        (
+            "SELECT CEIL(loan_amount_numeric), FLOOR(loan_amount_numeric), "
+            "MOD(loan_amount_numeric, :divisor) "
+            "FROM v_hmda_applications LIMIT 10",
+            {"divisor": 10},
+        ),
+        (
+            "SELECT TOTAL(loan_amount_numeric) FROM v_hmda_applications LIMIT 1",
+            {},
+        ),
+        (
+            "SELECT NTILE(:buckets) OVER (ORDER BY loan_amount_numeric), "
+            "NTH_VALUE(loan_amount_numeric, :n) OVER (ORDER BY loan_amount_numeric), "
+            "PERCENT_RANK() OVER (ORDER BY loan_amount_numeric), "
+            "CUME_DIST() OVER (ORDER BY loan_amount_numeric) "
+            "FROM v_hmda_applications LIMIT 10",
+            {"buckets": 4, "n": 2},
+        ),
+    ],
+)
+def test_guardrails_allow_approved_analytical_functions(policy, sql, parameters):
+    validate(sql, policy, parameters)
 

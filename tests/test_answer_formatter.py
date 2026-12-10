@@ -20,7 +20,22 @@ def test_answer_formatter_summarizes_scalar_result():
         )
     )
 
-    assert answer == "The query returned application_count=208881."
+    assert answer == "There were 208,881 applications."
+
+
+def test_answer_formatter_explains_count_and_percentage_together():
+    answer = AnswerFormatter().format(
+        result(
+            [
+                "total_primary_applicants",
+                "hispanic_primary_applicants",
+                "hispanic_primary_applicant_percentage",
+            ],
+            [[208881, 0, 0.0]],
+        )
+    )
+
+    assert answer == "Of 208,881 primary applicants, 0 were Hispanic (0.0%)."
 
 
 def test_answer_formatter_handles_empty_and_truncated_results():
@@ -33,4 +48,4 @@ def test_answer_formatter_handles_empty_and_truncated_results():
     )
     assert "The query returned 1 row:" in answer
     assert "Additional rows were omitted" in answer
-    assert "Assumption: Counts use one row per application." in answer
+    assert "Counts use one row per application" not in answer

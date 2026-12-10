@@ -14,6 +14,10 @@ from .guardrails import ValidatedQuery
 class ExecutionError(RuntimeError):
     """Raised when a validated query cannot be executed safely."""
 
+    def __init__(self, message: str, *, sql: str | None = None):
+        super().__init__(message)
+        self.sql = sql
+
 
 class ExecutionTimeoutError(ExecutionError):
     """Raised when SQLite exceeds the execution time budget."""
@@ -77,10 +81,19 @@ class ReadOnlyExecutor:
             )
         except sqlite3.OperationalError as exc:
             if "interrupted" in str(exc).lower():
-                raise ExecutionTimeoutError("Query exceeded the execution time budget") from exc
-            raise ExecutionError("SQLite rejected the validated query") from exc
+                raise ExecutionTimeoutError(
+                    "Query exceeded the execution time budget",
+                    sql=query.sql,
+                ) from exc
+            raise ExecutionError(
+                "SQLite rejected the validated query",
+                sql=query.sql,
+            ) from exc
         except sqlite3.Error as exc:
-            raise ExecutionError("SQLite failed to execute the validated query") from exc
+            raise ExecutionError(
+                "SQLite failed to execute the validated query",
+                sql=query.sql,
+            ) from exc
         finally:
             if connection is not None:
                 connection.set_progress_handler(None, 0)

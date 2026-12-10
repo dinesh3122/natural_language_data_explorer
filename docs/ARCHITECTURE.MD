@@ -1,13 +1,14 @@
 # Application architecture
 
-Status: `Phase 5 complete — Phase 6 end-to-end hardening next`
+Status: `Phase 6 in progress — preflight, schema retrieval, and session context implemented`
 
-The data foundation, provider-neutral query-plan contract, Ollama adapter for
-`llama3:latest`, explicit provider-output JSON Schema, SQLGlot guardrails, and
-the read-only SQLite executor are implemented. Query orchestration, API, and
-deterministic answer formatting, and Streamlit UI are implemented. Evaluation
-remains planned. The Streamlit UI is implemented as a thin HTTP client over
-the FastAPI boundary.
+The data foundation, provider-neutral query-plan contract, consolidated
+provider client for OpenAI `gpt-6.1-sol` and Ollama fallback, explicit
+provider-output JSON Schema,
+SQLGlot guardrails, and the read-only SQLite executor are implemented. Query
+orchestration, verified-result formatting, provider-grounded answer synthesis,
+the API, and Streamlit UI are implemented. Evaluation remains planned. The
+Streamlit UI is implemented as a thin HTTP client over the FastAPI boundary.
 
 ## Design principles
 
@@ -22,9 +23,9 @@ Streamlit chat UI
 API router + health checks
         |
         v
-Query service: question -> structured plan
+Query service: current question + bounded session context -> structured plan
         |                         |
-        |                         +--> interchangeable LLM provider (Ollama `llama3:latest` first)
+        |                         +--> interchangeable LLM provider (OpenAI `gpt-6.1-sol` first; Ollama fallback)
         v
 SQL validator / policy engine <--- schema catalog + HMDA metadata
         |
@@ -32,7 +33,7 @@ SQL validator / policy engine <--- schema catalog + HMDA metadata
 Read-only executor --> SQLite semantic view
         |
         v
-Answer/result formatter --> answer + table + SQL + safe diagnostics
+Verified result formatter --> grounded answer synthesis --> answer + table + SQL + safe diagnostics
 
 Bootstrap: CSV -> raw table -> normalized table -> application view + metadata
 Evaluation: frozen cases -> same query service, validator, executor, formatter
@@ -47,6 +48,13 @@ The repository currently contains the bootstrap and transformation foundation, s
 - `v_hmda_applications`: the curated one-row-per-application query surface.
 
 The application should expose the semantic view to the model rather than the raw table. The raw and normalized objects remain available to bootstrap, validation, and audit workflows, not to unrestricted user SQL.
+
+Categorical code columns are preserved in `hmda_raw` and `hmda_normalized` for
+provenance, but are not part of the application view or SQL allowlist when a
+dictionary label companion exists. The view exposes the human-readable
+`*_label` companion instead. Derived semantic fields such as
+`derived_ethnicity` are preferred for broad questions; slot-level label
+companions remain available for explicitly slot-specific questions.
 
 The schema catalog is generated from the machine-readable HMDA dictionary and transformation rules. It must be supplied to both prompt construction and SQL validation so that the model-facing contract and executable allowlist cannot drift silently.
 
@@ -63,22 +71,42 @@ This is preferable to one generic schema query because it makes the important di
 
 ## Query lifecycle
 
-1. The API creates a request ID and checks request size and service health.
-2. The query service runs deterministic preflight checks for dataset scope,
+1. The UI keeps session-only chat history. Before each request it extracts up
+   to five complete exchanges containing only displayed user questions and
+   natural-language assistant answers or clarifications. SQL, rows,
+   parameters, assumptions, failures, refusals, and diagnostics are excluded.
+2. The API creates a request ID and checks request size and service health. It
+   validates the bounded conversation as alternating user/assistant messages.
+3. The query service runs deterministic preflight checks for dataset scope,
    unsupported time granularity, ambiguous status terms, and range semantics.
    A clarification response stops the request before the provider is called.
-3. The query service supplies the provider with the question, SQLite dialect,
-   data coverage, semantic schema, status semantics, allowed operations, and a
-   small approved example set.
-4. The provider returns a structured query plan, a clarification request, or a
+4. The query service retrieves a compact schema context for the current question
+   plus prior user questions using one retrieval document per application field.
+   SQLite FTS5/BM25 and Cohere `embed-v5.0-pro` semantic rankings are fused by
+   RRF with `k=60`; the top 20 individual fields are selected. There is no
+   automatic companion-group expansion. The full catalog remains authoritative
+   for guardrails, while the retrieved context is only a prompt optimization.
+5. The provider receives the current question, bounded historical context,
+   SQLite dialect, data coverage, compact semantic schema, status semantics,
+   allowed operations, and result budget. Historical context is explicitly
+   non-authoritative; the current question takes priority.
+   Prompt size and provider context/output budgets are bounded before generation.
+6. The provider returns a structured query plan, a clarification request, or a
    safe refusal. It never executes SQL.
-5. The validator parses the plan, validates identifiers and operations, checks
+7. The validator parses the plan, validates identifiers and operations, checks
    parameters and limits, and returns an inspectable decision.
-6. The executor runs only validated, parameterized SQL against a read-only
+8. The executor runs only validated, parameterized SQL against a read-only
    connection with timeout and result budgets.
-7. The answer formatter summarizes only returned values, includes the result
-   table and SQL, and reports empty results or limitations plainly.
-8. The UI and evaluation harness display or record the same structured result.
+9. The answer formatter creates a deterministic summary from only returned
+   values and verified assumptions. The query service sends the original user
+   question and that summary to the configured provider for concise natural-
+   language rewriting; the provider does not receive or execute SQL at this
+   stage.
+10. If answer synthesis is unavailable, errors, times out, or returns empty
+    text, the deterministic summary is returned so a verified result is never
+    lost because of presentation.
+11. The UI and evaluation harness display or record the same structured result,
+    including the generated SQL and rows needed for verification.
 
 ## Guardrails and trust boundaries
 
@@ -88,10 +116,33 @@ bounded `LIMIT` clauses, and explicitly enabled joins, non-recursive CTEs,
 subqueries, and window functions. SQLGlot parses SQL using the SQLite dialect
 and the policy inspects the resulting AST; regex is not used as the SQL parser
 or security boundary. The policy rejects multiple statements, comments or
-obfuscation used to bypass policy, unknown identifiers, writes and DDL, unsafe
-functions, unbounded results, malformed SQL, and unsupported dialect features.
+obfuscation used to bypass policy, unknown identifiers, writes and DDL,
+explicitly dangerous functions, unbounded results, malformed SQL, and
+unsupported dialect features. Standard SQLite functions are accepted by
+default; the denylist blocks file/system access, extension loading, and other
+explicitly unsafe operations. A stricter allowlist can still be supplied for a
+deployment that needs it.
+Numeric constants used for fixed query structure and arithmetic are allowed,
+including values such as `0`, `1`, `100`, `100.0`, and `2024`. SQL constants
+`NULL`, `TRUE`, and `FALSE` are also allowed. String literals are accepted for
+the local demo, while the provider is still instructed to prefer named
+parameters for user-provided strings, dates, categories, and thresholds.
+`LIMIT` and `OFFSET` are parsed as bounded integers and checked against their
+policy maxima. The current provider still emits SQL directly; a deterministic
+intermediate-representation compiler remains the preferred future way to
+automate parameter placement.
 The default allowlist contains the curated application view; the policy is
 configurable so additional curated sources can be added deliberately later.
+Raw coded categorical columns are rejected with a specific guardrail error even
+if a caller attempts to name them directly. For visible categorical and label
+companion columns, parameter values are checked against the published HMDA
+labels before execution, preventing a mismatched label from silently returning
+zero rows.
+
+When validation fails after provider generation, the API returns the rejected
+SQL alongside the guardrail code and message. The UI labels it “Rejected SQL
+(not executed).” If validated SQL later fails or times out in SQLite, the API
+and UI show the SQL associated with that execution failure instead.
 
 Prompt instructions are not a security boundary. Parser/policy checks and database read-only permissions are defense in depth. Validation failures should return a safe reason without exposing prompts, secrets, or internal stack traces.
 
@@ -100,71 +151,110 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
 - `data/bootstrap`: profile, transform, and build the local database.
 - `src/hmda_explorer/data`: dictionary, transformation, bootstrap, and
   validation implementations.
-- `src/hmda_explorer/schema.py`: catalog, dictionary metadata, and
-  queryable-column contract.
-- `src/hmda_explorer/providers`: provider interface, configuration, response
-  parsing, and health, including the Ollama adapter. Provider and model
-  selection comes from `.env` settings such as `HMDA_PROVIDER` and
-  `HMDA_MODEL`. The initial provider-selection function lives alongside the
-  contract in `providers/contract.py`; it is not part of the stable interface.
-  The selector wraps every adapter in `RetryingProvider`, which performs three
-  retries after the initial generation attempt by default. Health checks remain
-  single-pass so dependency outages are reported promptly.
+- `src/hmda_explorer/schema.py`: catalog, dictionary metadata, queryable-column
+  contract, label-companion boundary, and categorical value domains.
+- `src/hmda_explorer/providers/contract.py`: stable provider request/result,
+  error, and interface contracts.
+- `src/hmda_explorer/providers/client.py`: provider selection, OpenAI/Ollama
+  endpoint payloads, HTTP transport, timeout cleanup, inline transient retries,
+  structured-output parsing, repair handling, answer synthesis, and health
+  checks. Provider and model selection comes from `.env` settings such as
+  `HMDA_PROVIDER` and `HMDA_MODEL`; the default is OpenAI `gpt-6.1-sol`, and
+  Ollama remains a selectable local fallback. There is no retry-wrapper module;
+  each client retries transport and timeout failures directly according to
+  `ProviderSettings`.
+- `src/hmda_explorer/query/query_plan.py` and
+  `src/hmda_explorer/query/prompts.py`: query-plan validation and prompt
+  construction, kept with the query pipeline rather than the provider
+  connection layer.
 - Transient provider failures raise `ProviderTransportError` or
   `ProviderTimeoutError` and are eligible for retry. Invalid JSON/model output
   and invalid structured plans raise `QueryPlanValidationError`; both are
   surfaced without retrying deterministic output failures. Invalid provider
   settings raise `ProviderConfigurationError` and are never retried.
-- The Ollama adapter explicitly closes its HTTP response on timeout so the
+- Provider adapters explicitly close their HTTP responses on timeout so the
   client-side timeout aborts the in-flight generation instead of leaving the
   request running after the API returns an error.
-- Ollama receives `QUERY_PLAN_JSON_SCHEMA` through its structured-output
-  request. A single bounded repair attempt is opt-in through
+- OpenAI and Ollama receive the shared prompt and
+  `QUERY_PLAN_JSON_SCHEMA` through their structured-output requests. A single
+  bounded repair attempt is opt-in through
   `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` and disabled by default.
-- If Ollama returns `kind="query"` together with non-empty clarification text,
+- If a provider returns `kind="query"` together with non-empty clarification text,
   the adapter converts that response into a non-executable clarification plan,
   discarding the accompanying SQL and parameters. Other invalid model output
   remains a `QueryPlanValidationError`.
+- After verified SQL execution, the same configured provider receives an
+  `AnswerRequest` containing the user question, deterministic formatted result,
+  and assumptions. Answer synthesis is plain text rather than query-plan JSON;
+  it cannot change the executed SQL or result rows. `AnswerGenerationError`
+  and other provider failures use the deterministic formatter as a safe
+  fallback.
 - `src/hmda_explorer/query`: structured-plan guardrails, read-only executor,
-  deterministic answer formatter, preflight checks, and synchronous query
-  service are implemented. Hybrid schema retrieval remains planned.
+  deterministic answer formatter, provider-grounded answer synthesis,
+  preflight checks, schema retrieval, and
+  synchronous query service are implemented. Hybrid column retrieval is the
+  default; BM25 remains the deterministic fallback.
+- `src/hmda_explorer/query/schema_retrieval.py`: builds semantic retrieval
+  documents from the HMDA manifest, verifies field metadata, ranks individual
+  fields with FTS5/BM25 plus cached Cohere embeddings, fuses rankings with RRF,
+  detects low-confidence ambiguity, and compacts the provider schema without
+  changing the full validation catalog.
+- `src/hmda_explorer/data/embeddings.py` and
+  `scripts/generate_hmda_embeddings.py`: build the committed, recoverable
+  column-vector cache from the tracked CSV and dictionary JSON. Document
+  vectors are generated once; only a query vector is requested at runtime.
 - `src/hmda_explorer/api`: FastAPI liveness/readiness routes and the core query
   route are implemented. Authentication is intentionally out of scope for the
   local demo.
-- `src/hmda_explorer/ui`: Streamlit chat client, rendering helpers, session-only
-  conversation state, readiness display, and transparent result display.
+- `src/hmda_explorer/ui`: Streamlit chat client, rendering helpers,
+  session-only conversation state and sanitization, readiness display, and
+  transparent result display.
 - `evals`: frozen cases, metrics, model configuration, and failure reports.
 
 The repository-level `scripts/` directory contains thin CLI wrappers so the
 existing bootstrap and validation commands remain stable. The API accepts a
-question and optional request ID, then returns the generated SQL, bound
-parameters, assumptions, answer, result rows, and execution metadata.
+question, optional request ID, and at most five complete natural-language
+conversation exchanges. It returns the generated SQL, bound parameters,
+assumptions, answer, result rows, and execution metadata.
 
 ### Adding a provider
 
 Model changes within an existing provider should require only configuration,
-for example changing `HMDA_MODEL=llama3:latest` in the local `.env` file. A new
-provider requires a new adapter module under `src/hmda_explorer/providers/`
-that implements `LLMProvider`, including `generate()` and `health()`. The
-adapter must consume `ProviderRequest` and return `ProviderResult`; it must not
-execute SQL. The provider-selection mapping and focused adapter tests must also
-be updated, while the stable contract and query service should remain unchanged.
+for example changing `HMDA_MODEL=gpt-6.1-sol` in the local `.env` file. The
+provider connection layer is intentionally a single `client.py` module. Adding
+a provider means adding its endpoint/authentication/response branch to that
+client and adding focused tests; it does not require a new file or edits to the
+stable contract. The client consumes `ProviderRequest` and returns
+`ProviderResult`; it must not execute SQL. It also accepts `AnswerRequest` for
+post-execution presentation, while the deterministic formatter remains the
+fallback if answer synthesis is unavailable.
 
 ## Observability and reproducibility
 
-Capture request ID, provider/model configuration, prompt/schema versions, generated SQL, validation decision, execution outcome, latency, and answer or correctness fields needed for evaluation. Avoid raw credentials and unnecessary personal or application-level data in logs. The bootstrap records the source-file hash and transform version so a result can be reproduced.
+Capture request ID, provider/model configuration, retrieval mode and selected
+fields when telemetry is enabled, prompt/schema versions, generated SQL,
+validation decision, execution outcome, latency, and answer or correctness
+fields needed for evaluation. Avoid raw credentials and unnecessary personal
+or application-level data in logs. The bootstrap records the source-file hash
+and transform version so a result can be reproduced.
 
 ## Current-state boundary
 
-Current phase: Phase 5 is complete; Phase 6 is next. Implemented:
+Current phase: Phase 6 is in progress. Implemented:
 the `src/hmda_explorer` package layout, data transformation, dictionary
 manifest, schema contract, SQLite bootstrap workflow, database validation,
-provider selection, `.env` configuration, Ollama `llama3:latest` adapter,
+provider selection, `.env` configuration, consolidated OpenAI/Ollama client,
 explicit provider-output JSON Schema, SQLGlot AST policy checks, a read-only
 SQLite executor, query service, deterministic answer formatter, FastAPI router,
-Streamlit UI, CLI wrappers, and focused tests. The live smoke test confirms
-structured output but also demonstrates that model SQL is untrusted: the
-observed plan referenced an unknown table and omitted parameters. The next
-boundary is end-to-end hardening, followed by the evaluation harness. Update
-this section whenever one of those boundaries changes.
+Streamlit UI, deterministic preflight, bounded lexical schema retrieval,
+  session-only conversational context,
+  default hybrid column retrieval with a committed Cohere cache,
+  label-companion-only categorical querying and semantic parameter validation,
+  provider-grounded answer synthesis with deterministic fallback,
+  prompt-budget enforcement, CLI wrappers,
+and focused tests. The live smoke test confirms structured output but also
+demonstrates that model SQL is untrusted. Remaining Phase 6 work is the full
+end-to-end regression/smoke pass and diagnostics review, followed by the
+evaluation harness. Update this section whenever one of those boundaries
+changes.
 

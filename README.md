@@ -2,17 +2,19 @@
 
 ## Current status
 
-The SQLite data foundation, provider-neutral query-plan contract, Ollama
-adapter, explicit provider-output JSON Schema, SQLGlot guardrails, and
-read-only executor are implemented.
+The SQLite data foundation, provider-neutral query-plan contract, consolidated
+provider client for OpenAI `gpt-6.1-sol` and Ollama fallback, explicit
+provider-output JSON Schema, SQLGlot guardrails, and read-only executor are implemented.
 Provider/model selection is configuration-driven via `.env`; copy
 `.env.example` to `.env` to override the defaults. Phase 5 is complete. The
 query service, deterministic answer formatter, FastAPI API, and Streamlit UI
-are implemented. End-to-end hardening is next.
+are implemented. End-to-end hardening is in progress; deterministic preflight,
+bounded preflight, hybrid column retrieval, and provider prompt budgets are now
+implemented. Phase 6 remains in progress for the full data-backed regression
+pass.
 
-The supplied local CSV contains 208,881 2024 applications from Los Angeles and
-Santa Barbara counties. The raw dataset is intentionally not a repository
-artifact for distribution; place it at:
+The supplied public CSV contains 208,881 2024 applications from Los Angeles
+and Santa Barbara counties. It is tracked as a project input at:
 
 ```text
 data/county_06037-06083.csv
@@ -25,16 +27,21 @@ Reusable application code lives under `src/hmda_explorer/`:
 - `data/`: dictionary generation, transformation, SQLite bootstrap, and
   validation.
 - `schema.py`: application-facing schema catalog.
-- `providers/contract.py`: provider-neutral model contract and initial provider
-  selection boundary.
-- `query/`: SQLGlot guardrails, read-only executor, query service, and answer
-  formatter, plus deterministic preflight checks before provider calls.
+- `providers/`: the stable provider contract and the consolidated provider
+  client. The client owns endpoint calls, timeout handling, inline retries,
+  provider selection, query-plan generation, and answer synthesis.
+- `query/`: SQLGlot guardrails, read-only executor, query service, answer
+  formatter, query-plan schema/parsing, prompts, deterministic preflight, and
+  column-level FTS5/BM25 plus Cohere embedding retrieval.
 - `api/`: FastAPI query and health routes. `ui/`: Streamlit chat client and
   rendering helpers.
 
 The files in `scripts/` are thin command-line wrappers around the `src`
-package. The answer formatter is deterministic and summarizes only verified
-SQLite results; it does not make another model call.
+package. The answer formatter deterministically summarizes only verified
+SQLite results. After execution, the consolidated provider client receives the
+original question plus that verified summary and rewrites it into a concise
+natural-language answer; if synthesis fails, the deterministic summary is
+returned.
 
 For direct imports from the `src` package, install the project in editable
 mode once:
@@ -47,18 +54,47 @@ Provider/model selection is configuration-only:
 
 ```bash
 cp .env.example .env
-# Edit HMDA_PROVIDER or HMDA_MODEL in .env; no provider-contract code changes
-# are needed to switch models.
+# Set OPENAI_API_KEY and edit HMDA_PROVIDER or HMDA_MODEL in .env; no
+# provider-contract code changes are needed to switch models.
 ```
+
+Schema retrieval is hybrid by default. It ranks individual application fields
+with SQLite FTS5/BM25 and Cohere `embed-v5.0-pro`, fusing the rankings with
+reciprocal rank fusion (`k=60`) and sending the top 20 fields to the provider.
+The permanent document vectors are committed in
+`data/hmda_column_embeddings.csv`; runtime requests make only one query-vector
+call to Cohere. If that call is unavailable, retrieval falls back to BM25. The
+full schema remains authoritative for SQL validation even when the model
+receives only a compact retrieved context.
+
+The cache is generated once with `CO_API_KEY` in `.env`:
+
+```bash
+python3 scripts/generate_hmda_embeddings.py
+```
+
+The script reads the tracked CSV and dictionary JSON, verifies descriptions and
+categorical labels, builds one searchable text per application field from its
+description, dictionary labels, and up to three observed labels, and writes an
+atomic CSV cache. Do not regenerate it during normal query handling.
+
+The provider prompt is bounded with `HMDA_PROVIDER_MAX_PROMPT_CHARS`, while
+providers receive `HMDA_PROVIDER_CONTEXT_TOKENS` and
+`HMDA_PROVIDER_MAX_OUTPUT_TOKENS`. The defaults are 48,000 prompt characters,
+16,384 context tokens, and 1,024 output tokens. Schema context is separately
+bounded at 24,000 characters.
 
 ## Build the SQLite database
 
 From `take_home/`, run:
 
 ```bash
-python3 scripts/generate_hmda_dictionary.py
 python3 scripts/bootstrap_hmda_db.py
 ```
+
+The dictionary JSON is tracked. Run `python3 scripts/generate_hmda_dictionary.py`
+only when intentionally refreshing it from a locally supplied HMDA PDF; that
+source PDF is not part of the repository.
 
 This creates the ignored local file `data/hmda_2024.sqlite3` with:
 
@@ -66,26 +102,34 @@ This creates the ignored local file `data/hmda_2024.sqlite3` with:
 - `hmda_normalized`: official HMDA names, typed companions, statuses, bounds,
   labels, and `county_name`.
 - `v_hmda_applications`: one curated application-facing view with raw-source
-  columns and import internals excluded.
+  columns and import internals excluded. Raw categorical code columns are
+  retained in the normalized table but the view exposes their `_label`
+  companions instead.
 - `src/hmda_explorer/schema.py`: loads the JSON dictionary as the application
   schema contract and validates the SQLite view before it is queried.
-- `src/hmda_explorer/providers/contract.py`: provider-neutral request, health,
-  structured query-plan contracts, initial provider selection, and the shared
-  retry wrapper.
-- `src/hmda_explorer/providers/ollama.py`: Ollama adapter for the configured
-  model with explicit structured-output validation; it returns plans but never
+- `src/hmda_explorer/providers/contract.py`: stable request, result, error,
+  and provider interface contracts.
+- `src/hmda_explorer/providers/client.py`: OpenAI/Ollama client, endpoint
+  transport, inline retries, provider selection, structured JSON generation,
+  and grounded answer synthesis. It returns plans and answers but never
   executes SQL.
+- `src/hmda_explorer/query/query_plan.py`: JSON Schema, query-plan model, and
+  model-output parsing.
+- `src/hmda_explorer/query/prompts.py`: shared generation, repair, and answer
+  prompts.
 
 Validated query plans are checked with SQLGlot before execution. The policy
 allows bounded read-only `SELECT` queries, including joins, non-recursive CTEs,
 subqueries, and window functions, and rejects unsafe statements, identifiers,
-functions, literals, comments, and unbounded results. The executor uses a
+dangerous functions, comments, and unbounded results. Ordinary SQLite literals
+and functions are accepted subject to execution safety. The executor uses a
 read-only SQLite connection and enforces timeout, row, cell, and truncation
 budgets.
 
 ## Run the API
 
-After installing the project in editable mode and bootstrapping the database:
+After installing the project in editable mode, setting `OPENAI_API_KEY` in
+`.env`, and bootstrapping the database:
 
 ```bash
 uvicorn hmda_explorer.api.router:app --reload
@@ -96,8 +140,13 @@ The API exposes `GET /health/live`, `GET /health/ready`, and
 SQL, bound parameters, assumptions, and execution metadata. Authentication is
 intentionally not included in this local demo.
 
+When generated SQL fails validation or execution, the API and Streamlit UI show
+the SQL associated with the failure and the reason. Validation failures are
+labeled as rejected and are never executed; execution failures identify the
+validated SQL that SQLite could not complete.
+
 Known unsupported or ambiguous questions can receive a clarification before
-Ollama is called. For example, month-level questions are clarified because the
+the configured model is called. For example, month-level questions are clarified because the
 dataset contains annual 2024 records but no application month field.
 
 ## Run the Streamlit UI
@@ -109,13 +158,19 @@ streamlit run src/hmda_explorer/ui/app.py
 ```
 
 The UI reads `HMDA_API_URL` from the environment, keeps conversation history
-for the current browser session, and provides a clear-conversation control.
+for the current browser session, sends the last five complete natural-language
+exchanges for follow-up questions, and provides a clear-conversation control.
+Only user questions and successful or clarification answers are sent as
+context; SQL, rows, parameters, assumptions, and diagnostics are excluded.
 
 Transient provider generation failures receive three retries after the initial
-attempt by default, with exponential backoff. Malformed model output fails
-immediately. The retry policy is shared across provider adapters and can be
-configured through `.env`; health checks remain single-pass.
-- `import_metadata` and `field_metadata` for reproducibility.
+attempt by default, with exponential backoff. The retry loop is inline in the
+provider client and can be configured through `.env`; malformed model output
+fails immediately and health checks remain single-pass.
+
+The current test suite contains 147 tests, including individual-field BM25 and
+semantic ranking, permanent-cache behavior, ambiguity handling, prompt budget
+enforcement, and provider-grounded answer synthesis with deterministic fallback.
 
 The two local CSV header aliases are handled during ingestion:
 

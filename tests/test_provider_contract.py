@@ -1,6 +1,12 @@
+import json
+
 import pytest
 
+from hmda_explorer.config import ProviderSettings
+from hmda_explorer.providers.client import OpenAIClient
 from hmda_explorer.providers.contract import (
+    AnswerRequest,
+    ConversationMessage,
     ContractError,
     LLMProvider,
     ProviderHealth,
@@ -9,10 +15,9 @@ from hmda_explorer.providers.contract import (
     ProviderResult,
     ProviderConfigurationError,
     ProviderTimeoutError,
-    QueryPlan,
     QueryPlanValidationError,
-    RetryingProvider,
 )
+from hmda_explorer.query.query_plan import QueryPlan
 from hmda_explorer.schema import load_schema
 
 
@@ -77,6 +82,37 @@ def test_provider_request_uses_only_the_curated_schema():
     assert "_source_file_sha256" not in names
 
 
+def test_provider_request_carries_only_bounded_complete_conversation_context():
+    provider_request = ProviderRequest.from_catalog(
+        request_id="req-context",
+        question="What about Santa Barbara?",
+        catalog=load_schema(),
+        conversation=(
+            ConversationMessage(
+                role="user",
+                content="How many applications were approved?",
+            ),
+            ConversationMessage(
+                role="assistant",
+                content="There were 12 applications.",
+            ),
+        ),
+    )
+
+    assert provider_request.conversation[0].role == "user"
+    assert provider_request.conversation[1].content == "There were 12 applications."
+
+    with pytest.raises(ContractError, match="complete exchanges"):
+        ProviderRequest.from_catalog(
+            request_id="req-incomplete",
+            question="Follow up",
+            catalog=load_schema(),
+            conversation=(
+                ConversationMessage(role="user", content="Prior question"),
+            ),
+        )
+
+
 class FakeProvider(LLMProvider):
     provider_name = "fake"
     model_name = "fake-model"
@@ -122,80 +158,88 @@ def test_provider_result_rejects_mismatched_request_id():
         )
 
 
-class FlakyProvider(FakeProvider):
-    def __init__(self, failures: int, error_type=ProviderTransportError):
-        self.failures = failures
-        self.error_type = error_type
-        self.calls = 0
-
-    def generate(self, provider_request: ProviderRequest) -> ProviderResult:
-        self.calls += 1
-        if self.calls <= self.failures:
-            raise self.error_type("temporary provider failure")
-        return super().generate(provider_request)
-
-
-def test_retrying_provider_retries_three_times_before_success():
-    provider = FlakyProvider(failures=3)
-    retrying = RetryingProvider(
-        provider,
-        max_retries=3,
-        backoff_seconds=0,
-        sleeper=lambda _: None,
+def answer_request() -> AnswerRequest:
+    return AnswerRequest(
+        request_id="req-answer",
+        question="What is the average loan amount by county?",
+        formatted_result="The query returned 2 rows.",
     )
 
-    result = retrying.generate(request())
 
-    assert result.plan.kind == "query"
-    assert provider.calls == 4
-
-
-def test_retrying_provider_reraises_after_three_retries():
-    provider = FlakyProvider(failures=10)
-    retrying = RetryingProvider(
-        provider,
-        max_retries=3,
-        backoff_seconds=0,
-        sleeper=lambda _: None,
+def test_provider_client_retries_transport_failures_inline(monkeypatch):
+    provider = OpenAIClient(
+        ProviderSettings(
+            provider="openai", openai_api_key="test-key", max_prompt_chars=100_000
+        )
     )
-
-    with pytest.raises(ProviderTransportError, match="temporary"):
-        retrying.generate(request())
-    assert provider.calls == 4
-
-
-def test_retrying_provider_retries_timeouts():
-    provider = FlakyProvider(failures=2, error_type=ProviderTimeoutError)
-    retrying = RetryingProvider(
-        provider,
-        max_retries=3,
-        backoff_seconds=0,
-        sleeper=lambda _: None,
-    )
-
-    result = retrying.generate(request())
-
-    assert result.plan.kind == "query"
-    assert provider.calls == 3
-
-
-def test_retrying_provider_does_not_retry_invalid_provider_output():
-    provider = FlakyProvider(failures=0)
     calls = 0
 
-    def invalid_output(_request):
+    def flaky_generate(_request, _prompt):
         nonlocal calls
         calls += 1
-        raise QueryPlanValidationError("invalid model output")
+        if calls <= 3:
+            raise ProviderTransportError("temporary provider failure")
+        return {
+            "choices": [{"message": {"content": json.dumps({
+                "kind": "query",
+                "sql": "SELECT 1",
+                "parameters": {},
+                "assumptions": [],
+                "clarification": None,
+                "refusal_reason": None,
+            })}}]
+        }
 
-    provider.generate = invalid_output
-    retrying = RetryingProvider(
-        provider,
-        max_retries=3,
-        backoff_seconds=0,
-        sleeper=lambda _: None,
+    monkeypatch.setattr(provider, "_generate_plan_once", flaky_generate)
+    monkeypatch.setattr("hmda_explorer.providers.client.time.sleep", lambda _: None)
+
+    result = provider.generate(request())
+
+    assert result.plan.kind == "query"
+    assert calls == 4
+
+
+def test_provider_client_retries_answer_timeouts_inline(monkeypatch):
+    provider = OpenAIClient(
+        ProviderSettings(
+            provider="openai", openai_api_key="test-key", max_prompt_chars=100_000
+        )
     )
+    calls = 0
 
-    with pytest.raises(QueryPlanValidationError, match="invalid model output"):
-        retrying.generate(request())
+    def flaky_answer(_request, _prompt):
+        nonlocal calls
+        calls += 1
+        if calls <= 2:
+            raise ProviderTimeoutError("temporary answer timeout")
+        return {
+            "choices": [{"message": {"content": "There were two results."}}]
+        }
+
+    monkeypatch.setattr(provider, "_generate_answer_once", flaky_answer)
+    monkeypatch.setattr("hmda_explorer.providers.client.time.sleep", lambda _: None)
+
+    result = provider.generate_answer(answer_request())
+
+    assert result.answer == "There were two results."
+    assert calls == 3
+
+
+def test_provider_client_does_not_retry_invalid_provider_output(monkeypatch):
+    provider = OpenAIClient(
+        ProviderSettings(
+            provider="openai", openai_api_key="test-key", max_prompt_chars=100_000
+        )
+    )
+    calls = 0
+
+    def invalid_output(_request, _prompt):
+        nonlocal calls
+        calls += 1
+        return {"choices": [{"message": {"content": "not-json"}}]}
+
+    monkeypatch.setattr(provider, "_generate_plan_once", invalid_output)
+
+    with pytest.raises(QueryPlanValidationError, match="valid JSON"):
+        provider.generate(request())
     assert calls == 1

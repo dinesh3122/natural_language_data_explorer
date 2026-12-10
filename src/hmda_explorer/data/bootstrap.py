@@ -22,7 +22,7 @@ from .transform import (
     county_name_for_code,
     transform_value,
 )
-from ..schema import expected_normalized_columns
+from ..schema import application_view_columns, expected_normalized_columns
 
 
 from ..config import DATA_DIR, PROJECT_ROOT
@@ -237,7 +237,10 @@ def normalized_row(
     return output
 
 
-def create_indexes_and_view(connection: sqlite3.Connection) -> None:
+def create_indexes_and_view(
+    connection: sqlite3.Connection,
+    manifest: dict[str, Any],
+) -> None:
     for column in ("county_code", "action_taken", "loan_type", "loan_purpose"):
         index_name = f"idx_hmda_normalized_{column.replace('-', '_')}"
         connection.execute(
@@ -246,11 +249,13 @@ def create_indexes_and_view(connection: sqlite3.Connection) -> None:
         )
 
     internal = INTERNAL_NORMALIZED_COLUMNS
-    columns = [
+    normalized_columns = [
         row[1]
         for row in connection.execute('PRAGMA table_info("hmda_normalized")')
         if row[1] not in internal
     ]
+    application_columns = set(application_view_columns(manifest))
+    columns = [column for column in normalized_columns if column in application_columns]
     select_list = ", ".join(quote_identifier(column) for column in columns)
     connection.execute(
         f"CREATE VIEW {quote_identifier('v_hmda_applications')} AS "
@@ -355,7 +360,7 @@ def build_database(
             source_hash,
             normalized_names,
         )
-        create_indexes_and_view(connection)
+        create_indexes_and_view(connection, manifest)
         connection.commit()
         integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
         if integrity != "ok":

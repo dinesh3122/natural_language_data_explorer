@@ -21,11 +21,13 @@ class APIClientError(RuntimeError):
         status_code: int | None = None,
         error_type: str | None = None,
         code: str | None = None,
+        sql: str | None = None,
     ):
         super().__init__(message)
         self.status_code = status_code
         self.error_type = error_type
         self.code = code
+        self.sql = sql
 
 
 class HMDAApiClient:
@@ -45,10 +47,18 @@ class HMDAApiClient:
         self.timeout_seconds = timeout_seconds
         self.transport = transport
 
-    def query(self, question: str, *, request_id: str | None = None) -> dict[str, Any]:
+    def query(
+        self,
+        question: str,
+        *,
+        request_id: str | None = None,
+        conversation: list[Mapping[str, str]] | None = None,
+    ) -> dict[str, Any]:
         payload: dict[str, Any] = {"question": question}
         if request_id is not None:
             payload["request_id"] = request_id
+        if conversation:
+            payload["conversation"] = list(conversation)
         return self._request("POST", "/api/v1/query", json=payload, raise_on_error=True)
 
     def readiness(self) -> dict[str, Any]:
@@ -96,6 +106,7 @@ class HMDAApiClient:
                     status_code=response.status_code,
                     error_type=str(error.get("type")) if error.get("type") else None,
                     code=str(error.get("code")) if error.get("code") else None,
+                    sql=str(error.get("sql")) if error.get("sql") else None,
                 )
             raise APIClientError(
                 "The API rejected the request",

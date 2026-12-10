@@ -7,29 +7,57 @@ from typing import Any, Literal
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..config import DEFAULT_DATABASE, load_provider_settings
 from ..providers.contract import (
+    ConversationMessage as ProviderConversationMessage,
+    MAX_CONVERSATION_MESSAGE_CHARS,
+    MAX_CONVERSATION_MESSAGES,
     ProviderConfigurationError,
     ProviderError,
     ProviderTimeoutError,
     ProviderTransportError,
     QueryPlanValidationError,
-    create_provider,
 )
+from ..providers.client import create_client
 from ..query.executor import ExecutionError, ExecutionTimeoutError, ReadOnlyExecutor
 from ..query.service import (
     QueryService,
     QueryServiceInputError,
     QueryServiceResponse,
 )
+from ..query.schema_retrieval import SchemaRetrievalError, create_schema_retriever
 from ..schema import load_schema
+
+
+class ConversationMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=MAX_CONVERSATION_MESSAGE_CHARS)
 
 
 class QueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2_000)
     request_id: str | None = Field(default=None, min_length=1, max_length=128)
+    conversation: list[ConversationMessage] = Field(
+        default_factory=list,
+        max_length=MAX_CONVERSATION_MESSAGES,
+    )
+
+    @field_validator("conversation")
+    @classmethod
+    def validate_conversation(
+        cls, conversation: list[ConversationMessage]
+    ) -> list[ConversationMessage]:
+        if len(conversation) % 2:
+            raise ValueError("conversation must contain complete exchanges")
+        for index, message in enumerate(conversation):
+            expected_role = "user" if index % 2 == 0 else "assistant"
+            if message.role != expected_role:
+                raise ValueError(
+                    "conversation must alternate user and assistant messages"
+                )
+        return conversation
 
 
 class QueryResponse(BaseModel):
@@ -53,9 +81,10 @@ def _default_service() -> QueryService:
     settings = load_provider_settings()
     catalog = load_schema()
     return QueryService(
-        provider=create_provider(settings),
+        provider=create_client(settings),
         catalog=catalog,
         executor=ReadOnlyExecutor(DEFAULT_DATABASE),
+        schema_retriever=create_schema_retriever(catalog),
     )
 
 
@@ -84,10 +113,13 @@ def _error_response(
     message: str,
     *,
     code: str | None = None,
+    sql: str | None = None,
 ) -> JSONResponse:
-    error: dict[str, str] = {"type": error_type, "message": message}
+    error: dict[str, Any] = {"type": error_type, "message": message}
     if code:
         error["code"] = code
+    if sql:
+        error["sql"] = sql
     return JSONResponse(status_code=status_code, content={"error": error})
 
 
@@ -125,6 +157,7 @@ def create_app(service: QueryService | Any | None = None) -> FastAPI:
             "query_plan_validation",
             str(exc),
             code=getattr(exc, "code", None),
+            sql=getattr(exc, "sql", None),
         )
 
     @app.exception_handler(ProviderConfigurationError)
@@ -132,6 +165,12 @@ def create_app(service: QueryService | Any | None = None) -> FastAPI:
         request: Request, exc: ProviderConfigurationError
     ) -> JSONResponse:
         return _error_response(503, "provider_configuration", str(exc))
+
+    @app.exception_handler(SchemaRetrievalError)
+    async def schema_retrieval_error_handler(
+        request: Request, exc: SchemaRetrievalError
+    ) -> JSONResponse:
+        return _error_response(503, "schema_retrieval", str(exc))
 
     @app.exception_handler(ProviderTimeoutError)
     async def provider_timeout_handler(
@@ -155,13 +194,23 @@ def create_app(service: QueryService | Any | None = None) -> FastAPI:
     async def execution_timeout_handler(
         request: Request, exc: ExecutionTimeoutError
     ) -> JSONResponse:
-        return _error_response(504, "execution_timeout", str(exc))
+        return _error_response(
+            504,
+            "execution_timeout",
+            str(exc),
+            sql=getattr(exc, "sql", None),
+        )
 
     @app.exception_handler(ExecutionError)
     async def execution_error_handler(
         request: Request, exc: ExecutionError
     ) -> JSONResponse:
-        return _error_response(422, "execution_error", str(exc))
+        return _error_response(
+            422,
+            "execution_error",
+            str(exc),
+            sql=getattr(exc, "sql", None),
+        )
 
     @app.get("/health/live")
     def liveness() -> dict[str, str]:
@@ -195,6 +244,13 @@ def create_app(service: QueryService | Any | None = None) -> FastAPI:
         response = get_service().run(
             request.question,
             request_id=request.request_id,
+            conversation=tuple(
+                ProviderConversationMessage(
+                    role=message.role,
+                    content=message.content,
+                )
+                for message in request.conversation
+            ),
         )
         return _response_model(response)
 

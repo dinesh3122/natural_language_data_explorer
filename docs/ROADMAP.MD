@@ -1,12 +1,13 @@
 # Implementation roadmap
 
-Status: `Phase 5 complete — Phase 6 is next`
+Status: `Phase 6 in progress — preflight, schema retrieval, and session context implemented`
 
 Current phase: `Phase 6 — End-to-end hardening`
 
 Phase 1, the SQLite data and semantic-schema foundation, is complete. The
-provider-neutral contract and Ollama adapter are complete and tested. SQLGlot
-guardrails and the read-only SQLite executor are now implemented and tested.
+provider-neutral contract, OpenAI `gpt-6.1-sol` adapter, and Ollama fallback
+adapter are complete and tested. SQLGlot guardrails and the read-only SQLite
+executor are now implemented and tested.
 The synchronous query service, deterministic answer formatter, and FastAPI
 router are now implemented and tested. Streamlit UI and evaluation work remain
 planned. The Streamlit UI is now implemented and tested as a thin client over
@@ -26,7 +27,9 @@ Status: `Complete`
 - Bootstrap and validate the SQLite schema.
 - Add focused tests for blanks, `NA`, `Exempt`, numeric strings, ranges, unknown values, aliases, row counts, and schema drift.
 
-Exit criteria: a documented, rerunnable bootstrap creates the expected schema; tests verify the semantic contract; no source dataset or generated database is committed.
+Exit criteria: a documented, rerunnable bootstrap creates the expected schema;
+tests verify the semantic contract; the scoped public county CSV and dictionary
+JSON are tracked; and the generated database remains ignored.
 
 ## Phase 2 — Query-generation contract and provider
 
@@ -43,7 +46,10 @@ Completed:
   existing `scripts/` commands as thin wrappers.
 - Load provider and model selection from local `.env` settings without editing
   the provider contract for model changes.
-- Implement the initial Ollama adapter for `llama3:latest`.
+- Implement the consolidated provider client for OpenAI `gpt-6.1-sol` with a
+  structured query-plan response.
+- Retain Ollama support in the same client for local fallback and provider
+  comparison.
 - Add malformed-output and unavailable-provider handling at the adapter
   boundary.
 - Apply the shared three-retry generation policy to every provider adapter.
@@ -51,8 +57,8 @@ Completed:
   `ProviderTimeoutError`) distinct from malformed output and invalid plans
   (`QueryPlanValidationError`) and invalid settings
   (`ProviderConfigurationError`) so deterministic failures are not retried.
-- Run a live smoke test that produces a structured plan when Ollama is
-  available.
+- Run a live smoke test that produces a structured plan when the configured
+  provider is available.
 
 Exit criteria: provider tests run without a live model using fixtures, and a live smoke test can produce a structured plan when Ollama is available.
 
@@ -64,7 +70,7 @@ Status: `Complete`
 
 - Status: `Complete`
 
-- Send an explicit JSON Schema to Ollama through `format`.
+- Send an explicit JSON Schema through each provider's structured-output API.
 - Require `kind` to be `query`, `clarification`, or `refusal`.
 - Require `sql` to be a string or null, `parameters` to be an object of scalar
   values, `assumptions` to be an array of strings, and `clarification` and
@@ -82,14 +88,15 @@ Status: `Complete`
 
 - Parse SQL with SQLGlot using the SQLite dialect and inspect its AST; regex is
   not used as the SQL parser or security boundary.
-- Enforce an approved, bounded `SELECT` grammar with allowlisted tables,
-  columns, functions, and named parameters.
+- Enforce an approved, bounded `SELECT` grammar with allowlisted tables and
+  columns; use an explicit denylist for dangerous functions.
 - Enable joins, non-recursive CTEs, nested subqueries, grouping, ordering,
   aggregations, and window functions within explicit count/depth limits.
-- Require parameterization for values and reject interpolation of user text.
-- Reject writes, DDL, multiple statements, unsafe functions, unknown tables or
-  columns, missing or unused parameters, comments/obfuscation bypasses,
-  malformed SQL, and unbounded results.
+- Prefer parameterization for user values, but permit ordinary SQL string and
+  numeric literals in this local read-only demo. Reject writes, DDL, multiple
+  statements, dangerous functions, unknown tables or columns, missing or unused
+  parameters, comments/obfuscation bypasses, malformed SQL, and unbounded
+  results.
 - Execute only validated SQL through a read-only SQLite connection with timeout,
   row, cell, and truncation budgets.
 - Return structured execution metadata and safe rejection/execution errors.
@@ -109,13 +116,15 @@ Status: `Complete`
 - Add liveness and readiness checks for API, database, schema, and LLM provider.
 - Expose the synchronous `POST /api/v1/query` route and stable error response
   shapes.
-- Add deterministic answer formatting without using a second model call.
+- Add deterministic answer formatting and use the configured provider to rewrite
+  the verified summary into a concise natural-language answer, with the
+  deterministic formatter as fallback.
 - Keep authentication out of the local take-home scope.
 
 Exit criteria met: the API can answer, clarify, refuse, and report dependency
 health without leaking prompts, credentials, or internal traces. The Phase 4
 suite and full suite pass (`73 passed`). A live readiness check correctly
-reports `503` when the configured Ollama service is unavailable.
+reports `503` when the configured model provider is unavailable.
 
 ## Phase 5 — Streamlit chat UI
 
@@ -136,7 +145,7 @@ and bound parameters. UI/client tests and the full suite pass (`80 passed`).
 
 ## Phase 6 — End-to-end hardening
 
-Status: `In progress — deterministic preflight implemented`
+Status: `In progress — deterministic preflight, session context, and default hybrid column retrieval implemented`
 
 - Test the full path with representative aggregations, groupings, filters, nulls, coded values, ranges, ambiguity, nonexistent fields, and unsupported requests.
 - Verify logs and diagnostics are useful but do not contain secrets or unnecessary raw data.
@@ -145,12 +154,29 @@ Status: `In progress — deterministic preflight implemented`
 - Run deterministic preflight checks before schema retrieval or provider calls.
   The implemented rules cover unsupported years/counties/month granularity,
   ambiguous status terms, and range-average interpretation.
-- Keep provider prompts within the configured model context using hybrid schema
-  retrieval; this remains pending.
+- Keep provider prompts within the configured model context using one
+  manifest-derived retrieval document per field. The default uses FTS5/BM25
+  plus Cohere `embed-v5.0-pro` query embeddings, RRF with `k=60`, and the top 20
+  individual fields; it does not expand companion groups automatically.
+- Verify every dictionary description and categorical label before retrieval.
+  Build the searchable text from the description, dictionary labels, and up to
+  three observed dataset labels. Keep the 1024-dimensional document vectors in
+  the committed CSV cache and make runtime query embedding failure fall back to
+  BM25. Document-vector generation is a one-time explicit script.
+- Keep raw categorical codes in the raw/normalized audit layers, but expose
+  only human-readable label companions in the application view and allowlist.
+  Prefer derived semantic fields for broad questions and reject invalid
+  categorical parameter values before SQLite execution.
+- Support follow-up questions with the last five complete session exchanges.
+  Send only UI-visible user questions and natural-language answers or
+  clarifications; exclude SQL, rows, parameters, assumptions, and diagnostics.
 - Document setup, model choice, limitations, demo flow, and known failures.
 - Review architecture and decision records against the implementation.
 
-Exit criteria: reproducible local run and a focused test suite pass; README and living docs accurately describe the current release. Current suite: `89 passed`.
+Exit criteria: reproducible local run and the focused suite pass; the tracked
+embedding cache loads; README and living docs accurately describe the current
+release. Remaining work is the full data-backed smoke/regression pass and
+diagnostics review.
 
 ## Phase 7 — Evaluation dataset and baseline
 

@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from hmda_explorer.providers.contract import QueryPlan
+from hmda_explorer.query.query_plan import QueryPlan
 from hmda_explorer.query.executor import ExecutionError, ReadOnlyExecutor
 from hmda_explorer.query.guardrails import (
     GuardrailPolicy,
@@ -71,6 +71,8 @@ def test_executor_connection_is_read_only(tmp_path):
 def test_executor_reports_missing_database_as_execution_error(tmp_path):
     query = validated("SELECT row_id FROM v_hmda_applications LIMIT 1")
 
-    with pytest.raises(ExecutionError):
+    with pytest.raises(ExecutionError) as error:
         ReadOnlyExecutor(tmp_path / "missing.sqlite3").execute(query)
+
+    assert error.value.sql == query.sql
 

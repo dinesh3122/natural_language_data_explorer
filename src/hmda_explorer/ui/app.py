@@ -7,6 +7,7 @@ import os
 import streamlit as st
 
 from hmda_explorer.ui.api_client import APIClientError, HMDAApiClient
+from hmda_explorer.ui.context import build_conversation_context
 from hmda_explorer.ui.rendering import (
     dataset_coverage,
     render_error,
@@ -64,6 +65,7 @@ def main() -> None:
     if not question:
         return
 
+    conversation = build_conversation_context(st.session_state.messages)
     st.session_state.messages.append({"role": "user", "content": question})
     with st.chat_message("user"):
         st.markdown(question)
@@ -71,7 +73,7 @@ def main() -> None:
     with st.chat_message("assistant"):
         with st.spinner("Querying the HMDA data..."):
             try:
-                response = client.query(question)
+                response = client.query(question, conversation=conversation)
             except APIClientError as error:
                 st.session_state.messages.append({"role": "assistant", "error": error})
                 render_error(st, error)

@@ -109,6 +109,17 @@ def expected_normalized_columns(manifest: Mapping[str, Any]) -> list[tuple[str, 
     return columns
 
 
+def application_view_columns(manifest: Mapping[str, Any]) -> tuple[str, ...]:
+    """Return the safe model-facing columns for the curated application view."""
+    hidden_coded_fields = set(manifest["companion_scope"]["code_label_fields"])
+    return tuple(
+        name
+        for name, _ in expected_normalized_columns(manifest)
+        if name not in INTERNAL_NORMALIZED_COLUMNS
+        and name not in hidden_coded_fields
+    )
+
+
 class SchemaCatalog:
     """Validated semantic catalog derived from the dictionary manifest."""
 
@@ -119,6 +130,7 @@ class SchemaCatalog:
             raise SchemaError(f"Manifest is missing keys: {sorted(missing)}")
 
         self.manifest = dict(manifest)
+        self._validate_dictionary_metadata(self.manifest)
         self.scope = self.manifest["companion_scope"]
         self.fields = tuple(
             FieldMetadata(
@@ -151,6 +163,37 @@ class SchemaCatalog:
                 f"Companion scope references undocumented fields: {sorted(unknown_scope)}"
             )
 
+    @staticmethod
+    def _validate_dictionary_metadata(manifest: Mapping[str, Any]) -> None:
+        """Require descriptions and labels before metadata can enter the app."""
+        for field in manifest["fields"]:
+            name = field.get("normalized_name") or field.get("hmda_name")
+            description = field.get("description")
+            if not isinstance(description, str) or not description.strip():
+                raise SchemaError(f"Dictionary field is missing a description: {name}")
+
+            semantic_type = str(field.get("recommended_semantic_type", "")).casefold()
+            published_mode = str(field.get("published_value_mode", "")).casefold()
+            if (
+                semantic_type not in {"coded_categorical", "categorical", "age_bin_or_sentinel"}
+                and published_mode != "enumerated"
+            ):
+                continue
+            values = field.get("published_values")
+            if not isinstance(values, list) or not values:
+                raise SchemaError(
+                    f"Categorical dictionary field is missing labels: {name}"
+                )
+            if any(
+                not isinstance(value, Mapping)
+                or not isinstance(value.get("label"), str)
+                or not value["label"].strip()
+                for value in values
+            ):
+                raise SchemaError(
+                    f"Categorical dictionary field has an unlabeled value: {name}"
+                )
+
     def field(self, name: str) -> FieldMetadata:
         try:
             return self._by_name[name]
@@ -163,11 +206,7 @@ class SchemaCatalog:
 
     @property
     def queryable_columns(self) -> tuple[str, ...]:
-        return tuple(
-            name
-            for name in self.normalized_columns
-            if name not in INTERNAL_NORMALIZED_COLUMNS
-        )
+        return application_view_columns(self.manifest)
 
     def prompt_schema(self) -> list[dict[str, Any]]:
         """Return metadata for every curated column in the application view."""
@@ -179,9 +218,19 @@ class SchemaCatalog:
                 "published_value_mode": field.published_value_mode,
                 "published_values": list(field.published_values),
                 "role": "source_semantic_field",
+                "query_value_type": (
+                    "label"
+                    if field.semantic_type == "coded_categorical"
+                    else "source_value"
+                ),
             }
             for field in self.fields
         }
+        for field in self.fields:
+            if field.semantic_type == "coded_categorical":
+                metadata[field.normalized_name]["query_guidance"] = (
+                    "Values are human-readable HMDA labels; compare with a named parameter."
+                )
         for field in self.scope["numeric_value_fields"]:
             metadata[f"{field}_numeric"] = {
                 "name": f"{field}_numeric",
@@ -213,11 +262,18 @@ class SchemaCatalog:
                 }
         for field in self.scope["code_label_fields"]:
             name = f"{field}_label"
+            source_field = self.field(field)
             metadata[name] = {
                 "name": name,
                 "description": f"HMDA dictionary label decoded from {field}.",
                 "semantic_type": "label_companion",
                 "role": "label_companion",
+                "published_value_mode": source_field.published_value_mode,
+                "published_values": list(source_field.published_values),
+                "query_value_type": "label",
+                "query_guidance": (
+                    f"Use this human-readable label companion instead of the raw coded field {field}."
+                ),
             }
         for field in self.scope["boolean_status_fields"]:
             name = f"{field}_boolean"
@@ -245,6 +301,12 @@ class SchemaCatalog:
             "description": "Dataset-scoped county label derived from county_code.",
             "semantic_type": "categorical",
             "role": "derived_lookup",
+            "query_value_type": "label",
+            "query_guidance": "Use the county name rather than the FIPS code for user-facing filters.",
+            "published_values": [
+                {"raw": county["name"], "code": county["fips"], "label": county["name"]}
+                for county in self.manifest["scope"].get("counties", ())
+            ],
         }
         return [metadata[name] for name in self.queryable_columns]
 

@@ -1,3 +1,4 @@
+import copy
 import json
 import sqlite3
 from pathlib import Path
@@ -28,15 +29,43 @@ def test_catalog_exposes_only_curated_application_columns(catalog: SchemaCatalog
     columns = set(catalog.queryable_columns)
     assert "combined_loan_to_value_ratio_numeric" in columns
     assert "county_name" in columns
+    assert "action_taken_label" in columns
+    assert "action_taken" not in columns
+    assert "applicant_ethnicity-1" not in columns
     assert "loan_to_value_ratio" not in columns
     assert "applicant_age" not in columns
     assert "_source_file_sha256" not in columns
 
 
 def test_catalog_prompt_schema_contains_dictionary_semantics(catalog: SchemaCatalog):
-    field = next(item for item in catalog.prompt_schema() if item["name"] == "action_taken")
+    field = next(
+        item for item in catalog.prompt_schema() if item["name"] == "action_taken_label"
+    )
     assert field["description"]
     assert {item["code"] for item in field["published_values"] if item["code"]} >= {"1", "3"}
+    assert field["query_value_type"] == "label"
+    assert "raw coded field action_taken" in field["query_guidance"]
+
+
+def test_catalog_rejects_a_dictionary_field_without_description(catalog: SchemaCatalog):
+    manifest = copy.deepcopy(catalog.manifest)
+    manifest["fields"][0]["description"] = ""
+
+    with pytest.raises(SchemaError, match="missing a description"):
+        SchemaCatalog(manifest)
+
+
+def test_catalog_rejects_an_unlabeled_categorical_dictionary_value(catalog: SchemaCatalog):
+    manifest = copy.deepcopy(catalog.manifest)
+    field = next(
+        item
+        for item in manifest["fields"]
+        if item["recommended_semantic_type"] == "coded_categorical"
+    )
+    field["published_values"][0]["label"] = ""
+
+    with pytest.raises(SchemaError, match="unlabeled value"):
+        SchemaCatalog(manifest)
 
 
 def test_validate_database_schema_accepts_expected_view(catalog: SchemaCatalog):

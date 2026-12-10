@@ -55,6 +55,16 @@ def render_response(st: Any, response: Mapping[str, Any]) -> None:
 
 def render_error(st: Any, error: Exception) -> None:
     st.error(str(error))
+    sql = getattr(error, "sql", None)
+    if sql:
+        error_type = getattr(error, "error_type", None)
+        label = (
+            "Rejected SQL (not executed)"
+            if error_type == "query_plan_validation"
+            else "SQL associated with failure"
+        )
+        with st.expander(label):
+            st.code(sql, language="sql")
 
 
 def render_readiness(st: Any, readiness: Mapping[str, Any]) -> None:

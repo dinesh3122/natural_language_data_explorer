@@ -1,21 +1,26 @@
+import json
 import sqlite3
 
 import pytest
 
 from hmda_explorer.providers.contract import (
+    AnswerRequest,
+    ConversationMessage,
     LLMProvider,
     ProviderHealth,
+    ProviderAnswerResult,
     ProviderRequest,
     ProviderResult,
-    QueryPlan,
     QueryPlanValidationError,
 )
 from hmda_explorer.query.executor import ReadOnlyExecutor
-from hmda_explorer.query.guardrails import GuardrailPolicy
+from hmda_explorer.query.guardrails import GuardrailError, GuardrailPolicy
+from hmda_explorer.query.query_plan import QueryPlan
 from hmda_explorer.query.service import (
     QueryService,
     QueryServiceInputError,
 )
+from hmda_explorer.query.schema_retrieval import RetrievalResult
 from hmda_explorer.schema import load_schema
 
 
@@ -42,6 +47,22 @@ class StubProvider(LLMProvider):
             model=self.model_name,
             available=True,
             message="stub ready",
+        )
+
+
+class SynthesizingStubProvider(StubProvider):
+    def __init__(self, plan):
+        super().__init__(plan)
+        self.answer_requests: list[AnswerRequest] = []
+
+    def generate_answer(self, answer_request: AnswerRequest):
+        self.answer_requests.append(answer_request)
+        return ProviderAnswerResult(
+            request_id=answer_request.request_id,
+            provider=self.provider_name,
+            model=self.model_name,
+            answer="Los Angeles County had the higher average loan amount.",
+            expected_request_id=answer_request.request_id,
         )
 
 
@@ -129,6 +150,142 @@ def test_query_service_executes_plan_and_formats_result(tmp_path):
     assert provider.requests[0].request_id == "req-1"
 
 
+def test_query_service_uses_provider_to_rewrite_verified_result(tmp_path):
+    provider = SynthesizingStubProvider(
+        QueryPlan(
+            kind="query",
+            sql=(
+                "SELECT county_name, AVG(amount) AS average_amount "
+                "FROM v_hmda_applications GROUP BY county_name LIMIT 10"
+            ),
+            assumptions=("Each application row counts once.",),
+        )
+    )
+    service = QueryService(
+        provider=provider,
+        catalog=FakeCatalog(),
+        executor=ReadOnlyExecutor(database(tmp_path)),
+        guardrail_policy=GuardrailPolicy(
+            allowed_columns=frozenset(FakeCatalog.queryable_columns)
+        ),
+    )
+
+    response = service.run(
+        "What is the average loan amount by county?", request_id="req-answer"
+    )
+
+    assert response.answer == "Los Angeles County had the higher average loan amount."
+    assert len(provider.answer_requests) == 1
+    answer_request = provider.answer_requests[0]
+    assert answer_request.request_id == "req-answer"
+    assert answer_request.question == "What is the average loan amount by county?"
+    assert "The query returned 2 rows." in answer_request.formatted_result
+    assert answer_request.assumptions == ("Each application row counts once.",)
+
+
+def test_query_service_forwards_conversation_context_to_provider(tmp_path):
+    service, provider = make_service(
+        tmp_path,
+        QueryPlan(
+            kind="query",
+            sql="SELECT COUNT(*) AS application_count FROM v_hmda_applications LIMIT 10",
+        ),
+    )
+
+    service.run(
+        "What about Santa Barbara?",
+        conversation=(
+            ConversationMessage(
+                role="user",
+                content="How many applications were approved?",
+            ),
+            ConversationMessage(
+                role="assistant",
+                content="There were 12 applications.",
+            ),
+        ),
+    )
+
+    assert [
+        (message.role, message.content)
+        for message in provider.requests[0].conversation
+    ] == [
+        ("user", "How many applications were approved?"),
+        ("assistant", "There were 12 applications."),
+    ]
+
+
+def test_query_service_uses_prior_user_questions_for_schema_retrieval(tmp_path):
+    catalog = load_schema()
+    provider = StubProvider(
+        QueryPlan(
+            kind="query",
+            sql="SELECT COUNT(*) AS application_count FROM v_hmda_applications LIMIT 10",
+        )
+    )
+
+    class RecordingRetriever:
+        def __init__(self):
+            self.questions = []
+
+        def retrieve(self, question):
+            self.questions.append(question)
+            return RetrievalResult(
+                decision="proceed",
+                schema=tuple(catalog.prompt_schema()[:4]),
+            )
+
+    retriever = RecordingRetriever()
+    service = QueryService(
+        provider=provider,
+        catalog=catalog,
+        executor=ReadOnlyExecutor(database(tmp_path)),
+        schema_retriever=retriever,
+    )
+
+    service.run(
+        "What about Santa Barbara?",
+        conversation=(
+            ConversationMessage(
+                role="user",
+                content="What was the average loan amount?",
+            ),
+            ConversationMessage(
+                role="assistant",
+                content="The average was $400,000.",
+            ),
+        ),
+    )
+
+    assert retriever.questions == [
+        "What about Santa Barbara?\nWhat was the average loan amount?"
+    ]
+
+
+def test_query_service_sends_retrieved_schema_context_to_provider(tmp_path):
+    provider = StubProvider(
+        QueryPlan(
+            kind="query",
+            sql="SELECT COUNT(*) AS application_count FROM v_hmda_applications LIMIT 10",
+        )
+    )
+    catalog = load_schema()
+    service = QueryService(
+        provider=provider,
+        catalog=catalog,
+        executor=ReadOnlyExecutor(database(tmp_path)),
+    )
+
+    response = service.run("What is the average loan amount by county?")
+
+    assert response.kind == "query"
+    schema = provider.requests[0].schema
+    names = {field["name"] for field in schema}
+    assert "loan_amount_numeric" in names
+    assert len(json.dumps(schema, separators=(",", ":"))) <= 12_000
+    assert len(schema) < len(catalog.prompt_schema())
+
+
 def test_query_service_returns_bound_parameters(tmp_path):
     service, _ = make_service(
         tmp_path,
@@ -204,6 +361,20 @@ def test_query_service_propagates_query_plan_validation_errors(tmp_path):
 
     with pytest.raises(QueryPlanValidationError):
         service.run("Use an unknown field")
+
+
+def test_query_service_attaches_rejected_sql_to_guardrail_error(tmp_path):
+    rejected_sql = "SELECT co FROM v_hmda_applications LIMIT 1"
+    service, _ = make_service(
+        tmp_path,
+        QueryPlan(kind="query", sql=rejected_sql),
+    )
+
+    with pytest.raises(GuardrailError) as error:
+        service.run("Use an unknown field")
+
+    assert error.value.code == "unknown_column"
+    assert error.value.sql == rejected_sql
 
 
 def test_query_service_readiness_reports_database_schema_and_provider(tmp_path):

@@ -6,7 +6,11 @@ Status: `Current scope`
 
 This project responds to the Domino FDE take-home assignment, “Natural Language Data Explorer.” The supplied data represents 2024 mortgage applications in Los Angeles and Santa Barbara counties, California: county FIPS `06037` and `06083`. The local CSV currently contains 208,881 rows and 99 source columns. The HMDA data dictionary in `data/` is the authority for field definitions, codes, and published missing-value semantics.
 
-The raw CSV and local database are runtime inputs and must not be committed. An evaluator should place the data in the documented location and run the bootstrap script to create the database reproducibly.
+The public county CSV and generated HMDA dictionary JSON are tracked project
+inputs so another evaluator can reproduce the data foundation. The source PDF,
+local SQLite database, and credentials are not committed. The permanent column
+embedding cache is also tracked so normal application startup does not depend
+on regenerating document vectors.
 
 ## Product goal
 
@@ -24,12 +28,14 @@ The first UI is a small Streamlit chat interface. An API router provides the que
 - Bootstrap a local SQLite database from the supplied CSV.
 - Preserve source values and provenance while exposing a curated semantic view.
 - Decode published categorical codes using HMDA metadata.
-- Translate natural language to SQL through an interchangeable LLM provider interface, initially using the local Ollama model `llama3:latest`.
+- Translate natural language to SQL through an interchangeable LLM provider interface, initially using OpenAI `gpt-6.1-sol`; retain Ollama as a local fallback for offline/provider comparison.
 - Treat model output as untrusted. Validate SQL before execution using a narrow read-only grammar, table/column allowlists, parameter binding, and result budgets.
 - Execute only validated queries through a read-only connection where practical.
 - Return useful, non-sensitive error messages instead of unsafe best-effort answers.
 - Expose provider and service health checks.
 - Show the question, answer, result data, and SQL in the UI.
+- Retrieve individual columns with BM25 plus Cohere semantic embeddings so the
+  provider receives only the most relevant schema context.
 - Add a frozen evaluation dataset and repeatable baseline harness after the first working application.
 - Compare alternative open-source models on identical cases before considering fine-tuning.
 

@@ -10,37 +10,22 @@ from sqlglot import exp
 from sqlglot.errors import ParseError
 from sqlglot.tokens import TokenType, Tokenizer
 
-from ..providers.contract import QueryPlan, QueryPlanValidationError
+from ..providers.contract import QueryPlanValidationError
+from .query_plan import QueryPlan
 
 
 APPLICATION_VIEW = "v_hmda_applications"
 
-DEFAULT_ALLOWED_FUNCTIONS = frozenset(
+DEFAULT_DENIED_FUNCTIONS = frozenset(
     {
-        "ABS",
-        "AVG",
-        "CAST",
-        "COALESCE",
-        "COUNT",
-        "DATE",
-        "DENSE_RANK",
-        "FIRST_VALUE",
-        "LAG",
-        "LAST_VALUE",
-        "LEAD",
-        "LENGTH",
-        "LOWER",
-        "MAX",
-        "MIN",
-        "NULLIF",
-        "RANK",
-        "ROUND",
-        "ROW_NUMBER",
-        "STRFTIME",
-        "SUBSTR",
-        "SUM",
-        "TRIM",
-        "UPPER",
+        "EVAL",
+        "EXEC",
+        "LOAD_EXTENSION",
+        "OPEN",
+        "READFILE",
+        "SHELL",
+        "SYSTEM",
+        "WRITEFILE",
     }
 )
 
@@ -48,10 +33,11 @@ DEFAULT_ALLOWED_FUNCTIONS = frozenset(
 class GuardrailError(QueryPlanValidationError):
     """Raised when generated SQL fails query-plan validation policy."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, *, sql: str | None = None):
         super().__init__(message)
         self.code = code
         self.message = message
+        self.sql = sql
 
 
 @dataclass(frozen=True)
@@ -60,18 +46,49 @@ class GuardrailPolicy:
 
     allowed_tables: frozenset[str] = frozenset({APPLICATION_VIEW})
     allowed_columns: frozenset[str] = frozenset()
-    allowed_functions: frozenset[str] = DEFAULT_ALLOWED_FUNCTIONS
+    # ``None`` means standard SQLite functions are accepted and only the
+    # explicit dangerous-function denylist applies. Callers may still provide
+    # an allowlist for a stricter deployment profile.
+    allowed_functions: frozenset[str] | None = None
+    denied_functions: frozenset[str] = DEFAULT_DENIED_FUNCTIONS
     max_sql_length: int = 10_000
     max_rows: int = 100
+    max_offset: int = 10_000
     max_joins: int = 3
     max_ctes: int = 5
     max_subquery_depth: int = 3
     max_window_functions: int = 5
+    hidden_coded_columns: frozenset[str] = frozenset()
+    categorical_value_domains: Mapping[str, frozenset[str]] = field(
+        default_factory=dict
+    )
+    label_companions: Mapping[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_catalog(cls, catalog: Any, **overrides: Any) -> "GuardrailPolicy":
+        categorical_domains: dict[str, frozenset[str]] = {}
+        for item in catalog.prompt_schema():
+            values = {
+                str(value["label"])
+                for value in item.get("published_values", ())
+                if isinstance(value, Mapping)
+                and isinstance(value.get("label"), str)
+                and value["label"].strip()
+            }
+            if values:
+                categorical_domains[str(item["name"]).lower()] = frozenset(values)
+        hidden_coded_columns = frozenset(
+            str(name).lower() for name in catalog.scope["code_label_fields"]
+        )
+        label_companions = {
+            str(name).lower(): f"{name}_label"
+            for name in catalog.scope["code_label_fields"]
+        }
         return cls(
             allowed_columns=frozenset(catalog.queryable_columns),
+            hidden_coded_columns=hidden_coded_columns,
+            categorical_value_domains=categorical_domains,
+            label_companions=label_companions,
             **overrides,
         )
 
@@ -147,25 +164,97 @@ def _is_scalar_aggregate(expression: exp.Select) -> bool:
     )
 
 
-def _limit_value(expression: exp.Select, parameters: Mapping[str, Any]) -> int | None:
-    limit = expression.args.get("limit")
-    if limit is None:
+def _categorical_domain(
+    column: exp.Expression,
+    policy: GuardrailPolicy,
+) -> frozenset[str] | None:
+    if not isinstance(column, exp.Column):
         return None
-    value = limit.expression
+    return policy.categorical_value_domains.get(column.name.lower())
+
+
+def _value_from_literal_or_parameter(
+    expression: exp.Expression,
+    parameters: Mapping[str, Any],
+) -> tuple[bool, Any]:
+    if isinstance(expression, exp.Placeholder):
+        if expression.name in parameters:
+            return True, parameters[expression.name]
+        return False, None
+    if isinstance(expression, exp.Literal):
+        return True, expression.this
+    return False, None
+
+
+def _validate_categorical_parameters(
+    ast: exp.Expression,
+    parameters: Mapping[str, Any],
+    policy: GuardrailPolicy,
+) -> None:
+    """Reject values that cannot match a visible categorical field."""
+    comparisons: list[tuple[exp.Expression, exp.Expression]] = []
+    comparisons.extend(
+        (comparison.left, comparison.right)
+        for comparison in ast.find_all(exp.EQ)
+    )
+    for expression in ast.find_all(exp.In):
+        if isinstance(expression.this, exp.Column):
+            comparisons.extend(
+                (expression.this, item) for item in expression.expressions
+            )
+
+    for column, value_expression in comparisons:
+        domain = _categorical_domain(column, policy)
+        if not domain:
+            continue
+        present, value = _value_from_literal_or_parameter(
+            value_expression,
+            parameters,
+        )
+        if not present or value is None:
+            continue
+        if not isinstance(value, str) or value not in domain:
+            _reject(
+                "invalid_categorical_value",
+                f"Value for {column.name} is not a valid HMDA label; "
+                f"use one of the published labels or query {column.name}_label.",
+            )
+
+
+def _bounded_integer_clause(
+    expression: exp.Select,
+    clause_name: str,
+    parameters: Mapping[str, Any],
+    *,
+    maximum: int,
+    too_large_code: str,
+) -> int | None:
+    clause = expression.args.get(clause_name)
+    if clause is None:
+        return None
+    value = clause.expression
     if isinstance(value, exp.Placeholder):
         if not value.name or value.name not in parameters:
-            _reject("missing_parameter", "LIMIT references a missing parameter")
+            _reject("missing_parameter", f"{clause_name.upper()} references a missing parameter")
         raw_value = parameters[value.name]
     elif isinstance(value, exp.Literal) and not value.is_string:
         raw_value = value.this
     else:
-        _reject("invalid_limit", "LIMIT must be a bounded integer or named parameter")
+        _reject(
+            f"invalid_{clause_name}",
+            f"{clause_name.upper()} must be a bounded integer or named parameter",
+        )
     try:
         parsed = int(raw_value)
     except (TypeError, ValueError):
-        _reject("invalid_limit", "LIMIT must be a bounded integer")
+        _reject(f"invalid_{clause_name}", f"{clause_name.upper()} must be a bounded integer")
     if parsed < 0:
-        _reject("invalid_limit", "LIMIT cannot be negative")
+        _reject(f"invalid_{clause_name}", f"{clause_name.upper()} cannot be negative")
+    if parsed > maximum:
+        _reject(
+            too_large_code,
+            f"{clause_name.upper()} exceeds its maximum permitted value",
+        )
     return parsed
 
 
@@ -245,13 +334,21 @@ def validate_query_plan(
         if column.name == "*":
             continue
         name = column.name.lower()
+        if name in policy.hidden_coded_columns:
+            companion = policy.label_companions.get(name, f"{name}_label")
+            _reject(
+                "coded_column_not_queryable",
+                f"Raw coded column is not queryable: {column.name}; use {companion}",
+            )
         if name not in allowed_columns and not _is_ordering_alias_reference(column, aliases):
             _reject("unknown_column", f"Column is not allowlisted: {column.name}")
 
     for function in ast.find_all(exp.Func):
         name = _function_name(function)
-        if name not in policy.allowed_functions:
-            _reject("unsafe_function", f"Function is not allowlisted: {name}")
+        if name in policy.denied_functions:
+            _reject("unsafe_function", f"Function is explicitly denied: {name}")
+        if policy.allowed_functions is not None and name not in policy.allowed_functions:
+            _reject("function_not_allowed", f"Function is not allowlisted: {name}")
 
     parameters = dict(plan.parameters)
     placeholders = set()
@@ -266,16 +363,24 @@ def validate_query_plan(
     if unused:
         _reject("unused_parameter", f"Unused SQL parameters: {sorted(unused)}")
 
-    for literal in ast.find_all(exp.Literal):
-        if isinstance(literal.parent, (exp.Limit, exp.Offset)):
-            continue
-        _reject("literal_must_be_parameterized", "SQL values must use named parameters")
+    _validate_categorical_parameters(ast, parameters, policy)
 
-    limit = _limit_value(ast, parameters)
+    limit = _bounded_integer_clause(
+        ast,
+        "limit",
+        parameters,
+        maximum=policy.max_rows,
+        too_large_code="result_limit_exceeded",
+    )
+    _bounded_integer_clause(
+        ast,
+        "offset",
+        parameters,
+        maximum=policy.max_offset,
+        too_large_code="offset_exceeded",
+    )
     if limit is None and not _is_scalar_aggregate(ast):
         _reject("unbounded_result", "A non-aggregate query requires a bounded LIMIT")
-    if limit is not None and limit > policy.max_rows:
-        _reject("result_limit_exceeded", "LIMIT exceeds the result-row budget")
 
     return ValidatedQuery(
         sql=sql,

@@ -4,26 +4,43 @@ import pytest
 
 from hmda_explorer.config import ProviderSettings
 from hmda_explorer.providers.contract import (
-    QUERY_PLAN_JSON_SCHEMA,
+    AnswerRequest,
+    ProviderConfigurationError,
     ProviderRequest,
     ProviderTimeoutError,
     QueryPlanValidationError,
 )
-from hmda_explorer.providers.ollama import OllamaProvider, ProviderError
+from hmda_explorer.query.query_plan import QUERY_PLAN_JSON_SCHEMA
+from hmda_explorer.providers.client import OllamaClient, OllamaProvider
+from hmda_explorer.providers.contract import ProviderError
 from hmda_explorer.schema import load_schema
 
 
 def request() -> ProviderRequest:
+    catalog = load_schema()
     return ProviderRequest.from_catalog(
         request_id="req-ollama",
         question="How many applications were approved?",
-        catalog=load_schema(),
+        catalog=catalog,
+        schema=tuple(catalog.prompt_schema()[:4]),
     )
 
 
-def provider(*, repair_attempts: int = 0) -> OllamaProvider:
-    return OllamaProvider(
+def answer_request() -> AnswerRequest:
+    return AnswerRequest(
+        request_id="req-answer",
+        question="What is the average loan amount by county?",
+        formatted_result=(
+            "The query returned 2 rows. Preview: county name=Los Angeles County, "
+            "average loan amount=603,374.27."
+        ),
+    )
+
+
+def provider(*, repair_attempts: int = 0) -> OllamaClient:
+    return OllamaClient(
         ProviderSettings(
+            provider="ollama",
             model="llama3:latest",
             ollama_base_url="http://127.0.0.1:11434",
             repair_attempts=repair_attempts,
@@ -63,7 +80,43 @@ def test_ollama_generate_maps_json_output_to_query_plan(monkeypatch):
     assert captured["path"] == "/api/generate"
     assert captured["payload"]["model"] == "llama3:latest"
     assert captured["payload"]["format"] == QUERY_PLAN_JSON_SCHEMA
+    assert captured["payload"]["options"]["num_ctx"] == 16384
+    assert captured["payload"]["options"]["num_predict"] == 1024
     assert "How many applications" in captured["payload"]["prompt"]
+
+
+def test_ollama_generate_answer_uses_plain_text_generation(monkeypatch):
+    instance = provider()
+    captured = {}
+
+    def fake_request(method, path, payload=None):
+        captured.update(method=method, path=path, payload=payload)
+        return {
+            "response": "Los Angeles County had the higher average loan amount.",
+            "eval_count": 12,
+        }
+
+    monkeypatch.setattr(instance, "_request_json", fake_request)
+    result = instance.generate_answer(answer_request())
+
+    assert result.answer == "Los Angeles County had the higher average loan amount."
+    assert captured["path"] == "/api/generate"
+    assert "format" not in captured["payload"]
+    assert "What is the average loan amount by county?" in captured["payload"]["prompt"]
+    assert "603,374.27" in captured["payload"]["prompt"]
+
+
+def test_ollama_rejects_prompts_over_the_configured_budget():
+    instance = OllamaProvider(
+        ProviderSettings(
+            provider="ollama",
+            model="llama3:latest",
+            max_prompt_chars=100,
+        )
+    )
+
+    with pytest.raises(ProviderConfigurationError, match="prompt exceeds"):
+        instance.generate(request())
 
 
 def test_ollama_generate_rejects_malformed_model_output(monkeypatch):
@@ -213,7 +266,7 @@ def test_ollama_closes_response_when_generation_times_out(monkeypatch):
 
     response = TimeoutResponse()
     monkeypatch.setattr(
-        "hmda_explorer.providers.ollama.urlopen",
+        "hmda_explorer.providers.client.urlopen",
         lambda *args, **kwargs: response,
     )
 

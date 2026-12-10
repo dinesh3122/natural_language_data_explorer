@@ -16,14 +16,19 @@ DATA_DIR = PROJECT_ROOT / "data"
 DEFAULT_DATABASE = DATA_DIR / "hmda_2024.sqlite3"
 DEFAULT_MANIFEST = DATA_DIR / "hmda_lar_dictionary_2024.json"
 DEFAULT_SOURCE = DATA_DIR / "county_06037-06083.csv"
-DEFAULT_PROVIDER = "ollama"
-DEFAULT_MODEL = "llama3:latest"
+DEFAULT_PROVIDER = "openai"
+DEFAULT_MODEL = "gpt-6.1-sol"
 DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"
+DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_REASONING_EFFORT = "medium"
 DEFAULT_PROVIDER_TIMEOUT_SECONDS = 60.0
 DEFAULT_TEMPERATURE = 0.0
 DEFAULT_PROVIDER_RETRIES = 3
 DEFAULT_PROVIDER_RETRY_BACKOFF_SECONDS = 0.25
 DEFAULT_PROVIDER_REPAIR_ATTEMPTS = 0
+DEFAULT_PROVIDER_CONTEXT_TOKENS = 16_384
+DEFAULT_PROVIDER_MAX_OUTPUT_TOKENS = 1_024
+DEFAULT_PROVIDER_MAX_PROMPT_CHARS = 48_000
 DEFAULT_DOTENV_PATH = PROJECT_ROOT / ".env"
 
 
@@ -38,11 +43,17 @@ class ProviderSettings:
     provider: str = DEFAULT_PROVIDER
     model: str = DEFAULT_MODEL
     ollama_base_url: str = DEFAULT_OLLAMA_BASE_URL
+    openai_base_url: str = DEFAULT_OPENAI_BASE_URL
+    openai_api_key: str = ""
+    reasoning_effort: str = DEFAULT_REASONING_EFFORT
     timeout_seconds: float = DEFAULT_PROVIDER_TIMEOUT_SECONDS
     temperature: float = DEFAULT_TEMPERATURE
     max_retries: int = DEFAULT_PROVIDER_RETRIES
     retry_backoff_seconds: float = DEFAULT_PROVIDER_RETRY_BACKOFF_SECONDS
     repair_attempts: int = DEFAULT_PROVIDER_REPAIR_ATTEMPTS
+    context_tokens: int = DEFAULT_PROVIDER_CONTEXT_TOKENS
+    max_output_tokens: int = DEFAULT_PROVIDER_MAX_OUTPUT_TOKENS
+    max_prompt_chars: int = DEFAULT_PROVIDER_MAX_PROMPT_CHARS
 
     def __post_init__(self) -> None:
         if not isinstance(self.provider, str) or not isinstance(self.model, str):
@@ -56,6 +67,13 @@ class ProviderSettings:
         parsed = urlparse(self.ollama_base_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             raise ProviderConfigurationError("OLLAMA_BASE_URL must be an HTTP(S) URL")
+        parsed_openai = urlparse(self.openai_base_url)
+        if parsed_openai.scheme not in {"http", "https"} or not parsed_openai.netloc:
+            raise ProviderConfigurationError("OPENAI_BASE_URL must be an HTTP(S) URL")
+        if self.reasoning_effort not in {"low", "medium", "high", "xhigh", "max"}:
+            raise ProviderConfigurationError(
+                "OPENAI_REASONING_EFFORT must be low, medium, high, xhigh, or max"
+            )
         if self.timeout_seconds <= 0:
             raise ProviderConfigurationError(
                 "HMDA_PROVIDER_TIMEOUT_SECONDS must be positive"
@@ -71,6 +89,18 @@ class ProviderSettings:
         if self.repair_attempts not in {0, 1}:
             raise ProviderConfigurationError(
                 "HMDA_PROVIDER_REPAIR_ATTEMPTS must be 0 or 1"
+            )
+        if self.context_tokens <= 0:
+            raise ProviderConfigurationError(
+                "HMDA_PROVIDER_CONTEXT_TOKENS must be positive"
+            )
+        if self.max_output_tokens <= 0 or self.max_output_tokens >= self.context_tokens:
+            raise ProviderConfigurationError(
+                "HMDA_PROVIDER_MAX_OUTPUT_TOKENS must be positive and smaller than the context window"
+            )
+        if self.max_prompt_chars <= 0:
+            raise ProviderConfigurationError(
+                "HMDA_PROVIDER_MAX_PROMPT_CHARS must be positive"
             )
 
 
@@ -99,6 +129,18 @@ def _dotenv_values(path: Path) -> dict[str, str]:
 def _setting(environment: Mapping[str, str], dotenv: Mapping[str, str], name: str, default: str) -> str:
     value = environment.get(name, dotenv.get(name, default))
     return value.strip()
+
+
+def load_runtime_setting(
+    name: str,
+    default: str,
+    *,
+    environment: Mapping[str, str] | None = None,
+    dotenv_path: Path | str = DEFAULT_DOTENV_PATH,
+) -> str:
+    """Load a non-provider runtime setting with the same .env precedence."""
+    environment = os.environ if environment is None else environment
+    return _setting(environment, _dotenv_values(Path(dotenv_path)), name, default)
 
 
 def load_provider_settings(
@@ -150,6 +192,30 @@ def load_provider_settings(
                 str(DEFAULT_PROVIDER_REPAIR_ATTEMPTS),
             )
         )
+        context_tokens = int(
+            _setting(
+                environment,
+                dotenv,
+                "HMDA_PROVIDER_CONTEXT_TOKENS",
+                str(DEFAULT_PROVIDER_CONTEXT_TOKENS),
+            )
+        )
+        max_output_tokens = int(
+            _setting(
+                environment,
+                dotenv,
+                "HMDA_PROVIDER_MAX_OUTPUT_TOKENS",
+                str(DEFAULT_PROVIDER_MAX_OUTPUT_TOKENS),
+            )
+        )
+        max_prompt_chars = int(
+            _setting(
+                environment,
+                dotenv,
+                "HMDA_PROVIDER_MAX_PROMPT_CHARS",
+                str(DEFAULT_PROVIDER_MAX_PROMPT_CHARS),
+            )
+        )
     except ValueError as exc:
         raise ProviderConfigurationError(
             "Provider numeric settings must be valid numbers"
@@ -161,9 +227,19 @@ def load_provider_settings(
         ollama_base_url=_setting(
             environment, dotenv, "OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL
         ).rstrip("/"),
+        openai_base_url=_setting(
+            environment, dotenv, "OPENAI_BASE_URL", DEFAULT_OPENAI_BASE_URL
+        ).rstrip("/"),
+        openai_api_key=_setting(environment, dotenv, "OPENAI_API_KEY", ""),
+        reasoning_effort=_setting(
+            environment, dotenv, "OPENAI_REASONING_EFFORT", DEFAULT_REASONING_EFFORT
+        ).lower(),
         timeout_seconds=timeout,
         temperature=temperature,
         max_retries=retries,
         retry_backoff_seconds=retry_backoff,
         repair_attempts=repair_attempts,
+        context_tokens=context_tokens,
+        max_output_tokens=max_output_tokens,
+        max_prompt_chars=max_prompt_chars,
     )
