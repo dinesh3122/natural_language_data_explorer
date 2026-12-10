@@ -1,4 +1,8 @@
-from hmda_explorer.ui.rendering import dataset_coverage, table_rows
+from hmda_explorer.ui.rendering import (
+    dataset_coverage,
+    format_sql_for_display,
+    table_rows,
+)
 from hmda_explorer.ui.rendering import render_error
 from hmda_explorer.ui.api_client import APIClientError
 
@@ -26,6 +30,32 @@ def test_table_rows_handles_empty_or_missing_columns():
     assert table_rows({"columns": ["value"], "rows": [[1, 2]]}) == [
         {"value": 1}
     ]
+
+
+def test_format_sql_for_display_adds_line_breaks_and_indentation():
+    sql = (
+        "SELECT county_name, AVG(amount) AS average_amount "
+        "FROM v_hmda_applications WHERE county_name = :county "
+        "GROUP BY county_name ORDER BY average_amount DESC LIMIT 10"
+    )
+
+    assert format_sql_for_display(sql) == """SELECT
+  county_name,
+  AVG(amount) AS average_amount
+FROM v_hmda_applications
+WHERE
+  county_name = :county
+GROUP BY
+  county_name
+ORDER BY
+  average_amount DESC
+LIMIT 10"""
+
+
+def test_format_sql_for_display_preserves_unparseable_sql():
+    sql = "SELECT ("
+
+    assert format_sql_for_display(sql) == sql
 
 
 class FakeExpander:
@@ -68,5 +98,5 @@ def test_render_error_shows_failed_sql_with_execution_status():
 
     assert st.expanders == ["SQL associated with failure"]
     assert st.code_blocks == [
-        ("SELECT bad FROM v_hmda_applications LIMIT 1", "sql")
+        ("SELECT\n  bad\nFROM v_hmda_applications\nLIMIT 1", "sql")
     ]

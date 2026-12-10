@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+import sqlglot
+from sqlglot.errors import ParseError
+
 
 def dataset_coverage() -> str:
     return "2024 HMDA applications from Los Angeles and Santa Barbara counties, California"
@@ -13,6 +16,21 @@ def table_rows(response: Mapping[str, Any]) -> list[dict[str, Any]]:
     columns = response.get("columns") or []
     rows = response.get("rows") or []
     return [dict(zip(columns, row)) for row in rows]
+
+
+def format_sql_for_display(sql: Any) -> str:
+    """Pretty-print SQL for the UI without changing the executable SQL."""
+    if not isinstance(sql, str) or not sql.strip():
+        return "No SQL was generated."
+    try:
+        return sqlglot.parse_one(sql, read="sqlite").sql(
+            dialect="sqlite",
+            pretty=True,
+        )
+    except (ParseError, ValueError):
+        # Failed SQL is still useful for diagnostics; preserve it verbatim if
+        # the display formatter cannot parse it.
+        return sql
 
 
 def render_response(st: Any, response: Mapping[str, Any]) -> None:
@@ -30,8 +48,7 @@ def render_response(st: Any, response: Mapping[str, Any]) -> None:
             st.info("No matching records were found.")
 
         with st.expander("Generated SQL"):
-            sql = response.get("sql") or "No SQL was generated."
-            st.code(sql, language="sql")
+            st.code(format_sql_for_display(response.get("sql")), language="sql")
 
         with st.expander("Parameters and assumptions"):
             parameters = response.get("parameters") or {}
@@ -64,7 +81,7 @@ def render_error(st: Any, error: Exception) -> None:
             else "SQL associated with failure"
         )
         with st.expander(label):
-            st.code(sql, language="sql")
+            st.code(format_sql_for_display(sql), language="sql")
 
 
 def render_readiness(st: Any, readiness: Mapping[str, Any]) -> None:
