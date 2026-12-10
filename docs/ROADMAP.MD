@@ -140,6 +140,8 @@ Status: `Next`
 
 - Test the full path with representative aggregations, groupings, filters, nulls, coded values, ranges, ambiguity, nonexistent fields, and unsupported requests.
 - Verify logs and diagnostics are useful but do not contain secrets or unnecessary raw data.
+- Add regression coverage for ambiguous questions whose provider output mixes
+  query fields with clarification text.
 - Document setup, model choice, limitations, demo flow, and known failures.
 - Review architecture and decision records against the implementation.
 

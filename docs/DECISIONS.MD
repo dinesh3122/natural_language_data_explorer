@@ -174,6 +174,20 @@ separately and the demo does not retain conversations across sessions.
 Evidence: `src/hmda_explorer/ui/app.py`,
 `src/hmda_explorer/ui/api_client.py`, and the Phase 5 UI tests.
 
+## D-017 — Safely normalize contradictory clarification output
+
+Status: `Accepted` · Date: 2026-12-09
+
+When the provider returns `kind="query"` with non-empty clarification text,
+interpret the response as a clarification, discard its SQL and parameters, and
+send the clarification back to the user. This handles a model that correctly
+recognizes ambiguity but fails to set the structured `kind` field consistently.
+
+The normalization is intentionally narrow and fail-safe: it never executes the
+accompanying SQL, does not relax the `QueryPlan` contract generally, and leaves
+all other semantic or schema failures as `QueryPlanValidationError`. The
+clarification behavior is covered by an Ollama adapter regression test.
+
 ## Recording future decisions
 
 Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.

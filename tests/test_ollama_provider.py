@@ -77,6 +77,39 @@ def test_ollama_generate_rejects_malformed_model_output(monkeypatch):
         instance.generate(request())
 
 
+def test_ollama_converts_contradictory_query_with_clarification_to_clarification(
+    monkeypatch,
+):
+    instance = provider()
+    monkeypatch.setattr(
+        instance,
+        "_request_json",
+        lambda *args, **kwargs: {
+            "response": json.dumps(
+                {
+                    "kind": "query",
+                    "sql": "SELECT COUNT(*) FROM v_hmda_applications LIMIT 1",
+                    "parameters": {},
+                    "assumptions": [],
+                    "clarification": (
+                        "Which HMDA field's exempt status should be counted?"
+                    ),
+                    "refusal_reason": None,
+                }
+            )
+        },
+    )
+
+    result = instance.generate(request())
+
+    assert result.plan.kind == "clarification"
+    assert result.plan.sql is None
+    assert result.plan.parameters == {}
+    assert result.plan.clarification == (
+        "Which HMDA field's exempt status should be counted?"
+    )
+
+
 def test_ollama_generate_surfaces_query_plan_validation_errors(monkeypatch):
     instance = provider()
     monkeypatch.setattr(

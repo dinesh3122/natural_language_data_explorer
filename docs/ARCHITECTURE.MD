@@ -109,6 +109,10 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
 - Ollama receives `QUERY_PLAN_JSON_SCHEMA` through its structured-output
   request. A single bounded repair attempt is opt-in through
   `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` and disabled by default.
+- If Ollama returns `kind="query"` together with non-empty clarification text,
+  the adapter converts that response into a non-executable clarification plan,
+  discarding the accompanying SQL and parameters. Other invalid model output
+  remains a `QueryPlanValidationError`.
 - `src/hmda_explorer/query`: structured-plan guardrails, read-only executor,
   deterministic answer formatter, and synchronous query service are
   implemented.

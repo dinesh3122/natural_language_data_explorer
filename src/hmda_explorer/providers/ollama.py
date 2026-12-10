@@ -94,6 +94,8 @@ Rules:
 - Use named parameters for user-provided values instead of interpolating them.
 - Use the supplied schema names and metadata; do not invent columns.
 - Return clarification when the question is ambiguous or needs an interpretation.
+- For clarification, set kind to clarification, sql to null, parameters to {{}},
+  and refusal_reason to null; never combine clarification text with kind query.
 - Return refusal when the question cannot be answered safely from this dataset.
 - Do not execute SQL and do not claim that results have been verified.
 
@@ -132,7 +134,28 @@ Curated schema JSON: {schema}
                 "Ollama model output was not valid JSON"
             ) from exc
         validate_query_plan_json(output)
-        return QueryPlan.from_mapping(output), raw_output
+        try:
+            return QueryPlan.from_mapping(output), raw_output
+        except QueryPlanValidationError:
+            # Some models recognize ambiguity but leave kind="query" and SQL in
+            # the object. Convert that specific response to a non-executable
+            # clarification rather than surfacing a confusing contract error or
+            # risking execution of SQL the model itself said was ambiguous.
+            if (
+                output.get("kind") == "query"
+                and isinstance(output.get("clarification"), str)
+                and output["clarification"].strip()
+                and output.get("refusal_reason") in {None, ""}
+            ):
+                normalized = dict(output)
+                normalized.update(
+                    kind="clarification",
+                    sql=None,
+                    parameters={},
+                    refusal_reason=None,
+                )
+                return QueryPlan.from_mapping(normalized), raw_output
+            raise
 
     @staticmethod
     def _repair_prompt(
