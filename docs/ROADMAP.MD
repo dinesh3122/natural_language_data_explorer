@@ -1,15 +1,16 @@
 # Implementation roadmap
 
-Status: `Phase 4 complete — Phase 5 is next`
+Status: `Phase 5 complete — Phase 6 is next`
 
-Current phase: `Phase 5 — Streamlit chat UI`
+Current phase: `Phase 6 — End-to-end hardening`
 
 Phase 1, the SQLite data and semantic-schema foundation, is complete. The
 provider-neutral contract and Ollama adapter are complete and tested. SQLGlot
 guardrails and the read-only SQLite executor are now implemented and tested.
 The synchronous query service, deterministic answer formatter, and FastAPI
 router are now implemented and tested. Streamlit UI and evaluation work remain
-planned.
+planned. The Streamlit UI is now implemented and tested as a thin client over
+the API; evaluation work remains planned.
 
 The roadmap is ordered by dependency. A phase is complete only when its exit criteria are met and the relevant docs are updated. The first application is implemented before evaluation expansion and model optimization, as requested.
 
@@ -118,19 +119,24 @@ reports `503` when the configured Ollama service is unavailable.
 
 ## Phase 5 — Streamlit chat UI
 
-Status: `Next`
+Status: `Complete`
 
 - Build a simple chat experience over the API/query service.
 - Show question, answer, result table, generated SQL, and status/limitations.
 - Explain range semantics and dataset coverage near the input.
 - Handle empty results, invalid requests, unavailable models, and long results.
 - Add basic accessibility and readable formatting.
+- Keep chat history in Streamlit session state only.
+- Configure the API endpoint through `HMDA_API_URL` and provide a clear
+  conversation control.
 
-Exit criteria: an evaluator can bootstrap the data, start the services, ask representative questions, and verify the answer from displayed results and SQL.
+Exit criteria met: an evaluator can start the API and UI separately, ask
+representative questions, and verify the answer from displayed results, SQL,
+and bound parameters. UI/client tests and the full suite pass (`80 passed`).
 
 ## Phase 6 — End-to-end hardening
 
-Status: `Planned`
+Status: `Next`
 
 - Test the full path with representative aggregations, groupings, filters, nulls, coded values, ranges, ambiguity, nonexistent fields, and unsupported requests.
 - Verify logs and diagnostics are useful but do not contain secrets or unnecessary raw data.

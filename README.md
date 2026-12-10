@@ -6,9 +6,9 @@ The SQLite data foundation, provider-neutral query-plan contract, Ollama
 adapter, explicit provider-output JSON Schema, SQLGlot guardrails, and
 read-only executor are implemented.
 Provider/model selection is configuration-driven via `.env`; copy
-`.env.example` to `.env` to override the defaults. Phase 4 is complete. The
-query service, deterministic answer formatter, and FastAPI API are implemented;
-the Streamlit UI is not implemented yet.
+`.env.example` to `.env` to override the defaults. Phase 5 is complete. The
+query service, deterministic answer formatter, FastAPI API, and Streamlit UI
+are implemented. End-to-end hardening is next.
 
 The supplied local CSV contains 208,881 2024 applications from Los Angeles and
 Santa Barbara counties. The raw dataset is intentionally not a repository
@@ -29,7 +29,8 @@ Reusable application code lives under `src/hmda_explorer/`:
   selection boundary.
 - `query/`: SQLGlot guardrails, read-only executor, query service, and answer
   formatter.
-- `api/`: FastAPI query and health routes. `ui/`: future Streamlit integration.
+- `api/`: FastAPI query and health routes. `ui/`: Streamlit chat client and
+  rendering helpers.
 
 The files in `scripts/` are thin command-line wrappers around the `src`
 package. The answer formatter is deterministic and summarizes only verified
@@ -94,6 +95,17 @@ The API exposes `GET /health/live`, `GET /health/ready`, and
 `POST /api/v1/query`. Query responses include the answer, result rows, generated
 SQL, bound parameters, assumptions, and execution metadata. Authentication is
 intentionally not included in this local demo.
+
+## Run the Streamlit UI
+
+Start the API first, then in a second terminal run:
+
+```bash
+streamlit run src/hmda_explorer/ui/app.py
+```
+
+The UI reads `HMDA_API_URL` from the environment, keeps conversation history
+for the current browser session, and provides a clear-conversation control.
 
 Transient provider generation failures receive three retries after the initial
 attempt by default, with exponential backoff. Malformed model output fails

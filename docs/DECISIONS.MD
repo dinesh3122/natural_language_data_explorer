@@ -155,6 +155,25 @@ Evidence: `src/hmda_explorer/query/service.py`,
 `src/hmda_explorer/query/answer_formatter.py`,
 `src/hmda_explorer/api/router.py`, and the Phase 4 tests.
 
+## D-016 — Keep the Streamlit UI thin and session-only
+
+Status: `Accepted` · Date: 2026-12-09
+
+Use Streamlit as a presentation client over the FastAPI API rather than
+accessing the query service or SQLite directly. Configure the API URL through
+`HMDA_API_URL`, keep conversation history in Streamlit session state, and show
+the answer/result table by default with generated SQL and bound parameters in
+expandable sections. Include dataset coverage and service-readiness status in
+the interface, with no authentication or persistent history for the local
+demo.
+
+This keeps all query execution and safety behavior behind one API boundary and
+keeps the UI replaceable. The tradeoff is that the API must be running
+separately and the demo does not retain conversations across sessions.
+
+Evidence: `src/hmda_explorer/ui/app.py`,
+`src/hmda_explorer/ui/api_client.py`, and the Phase 5 UI tests.
+
 ## Recording future decisions
 
 Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.

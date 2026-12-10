@@ -1,12 +1,13 @@
 # Application architecture
 
-Status: `Phase 4 complete — Phase 5 Streamlit UI next`
+Status: `Phase 5 complete — Phase 6 end-to-end hardening next`
 
 The data foundation, provider-neutral query-plan contract, Ollama adapter for
 `llama3:latest`, explicit provider-output JSON Schema, SQLGlot guardrails, and
 the read-only SQLite executor are implemented. Query orchestration, API, and
-deterministic answer formatting are implemented. Streamlit UI and evaluation
-remain planned.
+deterministic answer formatting, and Streamlit UI are implemented. Evaluation
+remains planned. The Streamlit UI is implemented as a thin HTTP client over
+the FastAPI boundary.
 
 ## Design principles
 
@@ -114,7 +115,8 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
 - `src/hmda_explorer/api`: FastAPI liveness/readiness routes and the core query
   route are implemented. Authentication is intentionally out of scope for the
   local demo.
-- `src/hmda_explorer/ui`: planned Streamlit chat and transparent result display.
+- `src/hmda_explorer/ui`: Streamlit chat client, rendering helpers, session-only
+  conversation state, readiness display, and transparent result display.
 - `evals`: frozen cases, metrics, model configuration, and failure reports.
 
 The repository-level `scripts/` directory contains thin CLI wrappers so the
@@ -138,15 +140,15 @@ Capture request ID, provider/model configuration, prompt/schema versions, genera
 
 ## Current-state boundary
 
-Current phase: Phase 4 is complete; Phase 5 is next. Implemented:
+Current phase: Phase 5 is complete; Phase 6 is next. Implemented:
 the `src/hmda_explorer` package layout, data transformation, dictionary
 manifest, schema contract, SQLite bootstrap workflow, database validation,
 provider selection, `.env` configuration, Ollama `llama3:latest` adapter,
 explicit provider-output JSON Schema, SQLGlot AST policy checks, a read-only
 SQLite executor, query service, deterministic answer formatter, FastAPI router,
-CLI wrappers, and focused tests. The live smoke test confirms structured output
-but also demonstrates that model SQL is untrusted: the observed plan referenced
-an unknown table and omitted parameters. The next boundary is the Streamlit
-UI, followed by end-to-end hardening and the evaluation harness. Update this
-section whenever one of those boundaries changes.
+Streamlit UI, CLI wrappers, and focused tests. The live smoke test confirms
+structured output but also demonstrates that model SQL is untrusted: the
+observed plan referenced an unknown table and omitted parameters. The next
+boundary is end-to-end hardening, followed by the evaluation harness. Update
+this section whenever one of those boundaries changes.
 
