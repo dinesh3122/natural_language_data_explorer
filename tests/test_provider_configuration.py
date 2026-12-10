@@ -4,13 +4,15 @@ import pytest
 
 from hmda_explorer.config import (
     DEFAULT_MODEL,
-    ConfigurationError,
     ProviderSettings,
     load_provider_settings,
 )
-from hmda_explorer.providers.contract import ContractError, create_provider
+from hmda_explorer.providers.contract import (
+    ProviderConfigurationError,
+    RetryingProvider,
+    create_provider,
+)
 from hmda_explorer.providers.ollama import OllamaProvider
-from hmda_explorer.providers.contract import RetryingProvider
 
 
 def test_dotenv_settings_are_loaded_and_process_environment_wins(tmp_path: Path):
@@ -44,7 +46,7 @@ def test_default_settings_use_llama3_without_a_dotenv_file(tmp_path: Path):
 
 
 def test_invalid_provider_settings_are_rejected():
-    with pytest.raises(ConfigurationError):
+    with pytest.raises(ProviderConfigurationError):
         ProviderSettings(ollama_base_url="not-a-url")
 
 
@@ -56,5 +58,5 @@ def test_factory_selects_ollama_without_model_specific_contract_changes():
 
 
 def test_factory_rejects_unknown_provider():
-    with pytest.raises(ContractError):
+    with pytest.raises(ProviderConfigurationError):
         create_provider(ProviderSettings(provider="unknown"))

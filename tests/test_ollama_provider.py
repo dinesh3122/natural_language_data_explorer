@@ -4,11 +4,7 @@ import pytest
 
 from hmda_explorer.config import ProviderSettings
 from hmda_explorer.providers.contract import ProviderRequest, QueryPlanValidationError
-from hmda_explorer.providers.ollama import (
-    OllamaProvider,
-    ProviderError,
-    ProviderOutputError,
-)
+from hmda_explorer.providers.ollama import OllamaProvider, ProviderError
 from hmda_explorer.schema import load_schema
 
 
@@ -69,7 +65,7 @@ def test_ollama_generate_rejects_malformed_model_output(monkeypatch):
         lambda *args, **kwargs: {"response": "not-json"},
     )
 
-    with pytest.raises(ProviderOutputError, match="valid JSON"):
+    with pytest.raises(QueryPlanValidationError, match="valid JSON"):
         instance.generate(request())
 
 

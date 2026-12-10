@@ -13,12 +13,13 @@ from .contract import (
     LLMProvider,
     ProviderError,
     ProviderHealth,
-    ProviderOutputError,
+    ProviderConfigurationError,
     ProviderRequest,
     ProviderResult,
     QueryPlan,
     QueryPlanValidationError,
-    RetryableProviderError,
+    ProviderTimeoutError,
+    ProviderTransportError,
 )
 
 
@@ -29,7 +30,7 @@ class OllamaProvider(LLMProvider):
 
     def __init__(self, settings: ProviderSettings):
         if settings.provider != self.provider_name:
-            raise ProviderError(
+            raise ProviderConfigurationError(
                 f"OllamaProvider requires provider='ollama', got {settings.provider!r}"
             )
         self.settings = settings
@@ -54,16 +55,18 @@ class OllamaProvider(LLMProvider):
                 body = response.read().decode("utf-8")
         except HTTPError as exc:
             if exc.code == 429 or exc.code >= 500:
-                raise RetryableProviderError("Ollama request failed transiently") from exc
+                raise ProviderTransportError("Ollama request failed transiently") from exc
             raise ProviderError("Ollama request was rejected") from exc
-        except (URLError, OSError, TimeoutError) as exc:
-            raise RetryableProviderError("Ollama request failed transiently") from exc
+        except TimeoutError as exc:
+            raise ProviderTimeoutError("Ollama request timed out") from exc
+        except (URLError, OSError) as exc:
+            raise ProviderTransportError("Ollama request failed at the transport layer") from exc
         try:
             parsed = json.loads(body)
         except json.JSONDecodeError as exc:
-            raise ProviderOutputError("Ollama returned invalid JSON") from exc
+            raise QueryPlanValidationError("Ollama returned invalid JSON") from exc
         if not isinstance(parsed, dict):
-            raise ProviderOutputError("Ollama returned a non-object JSON response")
+            raise QueryPlanValidationError("Ollama returned a non-object JSON response")
         return parsed
 
     @staticmethod
@@ -137,11 +140,13 @@ Curated schema JSON: {schema}
         )
         raw_output = response.get("response")
         if not isinstance(raw_output, str) or not raw_output.strip():
-            raise ProviderOutputError("Ollama response did not contain model output")
+            raise QueryPlanValidationError("Ollama response did not contain model output")
         try:
             output = json.loads(raw_output)
         except json.JSONDecodeError as exc:
-            raise ProviderOutputError("Ollama model output was not valid JSON") from exc
+            raise QueryPlanValidationError(
+                "Ollama model output was not valid JSON"
+            ) from exc
         plan = QueryPlan.from_mapping(self._normalize_output(output))
 
         usage = {

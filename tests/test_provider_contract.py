@@ -3,15 +3,15 @@ import pytest
 from hmda_explorer.providers.contract import (
     ContractError,
     LLMProvider,
-    ProviderError,
     ProviderHealth,
-    ProviderOutputError,
+    ProviderTransportError,
     ProviderRequest,
     ProviderResult,
+    ProviderConfigurationError,
+    ProviderTimeoutError,
     QueryPlan,
     QueryPlanValidationError,
     RetryingProvider,
-    RetryableProviderError,
 )
 from hmda_explorer.schema import load_schema
 
@@ -123,14 +123,15 @@ def test_provider_result_rejects_mismatched_request_id():
 
 
 class FlakyProvider(FakeProvider):
-    def __init__(self, failures: int):
+    def __init__(self, failures: int, error_type=ProviderTransportError):
         self.failures = failures
+        self.error_type = error_type
         self.calls = 0
 
     def generate(self, provider_request: ProviderRequest) -> ProviderResult:
         self.calls += 1
         if self.calls <= self.failures:
-            raise RetryableProviderError("temporary provider failure")
+            raise self.error_type("temporary provider failure")
         return super().generate(provider_request)
 
 
@@ -158,9 +159,24 @@ def test_retrying_provider_reraises_after_three_retries():
         sleeper=lambda _: None,
     )
 
-    with pytest.raises(ProviderError, match="temporary"):
+    with pytest.raises(ProviderTransportError, match="temporary"):
         retrying.generate(request())
     assert provider.calls == 4
+
+
+def test_retrying_provider_retries_timeouts():
+    provider = FlakyProvider(failures=2, error_type=ProviderTimeoutError)
+    retrying = RetryingProvider(
+        provider,
+        max_retries=3,
+        backoff_seconds=0,
+        sleeper=lambda _: None,
+    )
+
+    result = retrying.generate(request())
+
+    assert result.plan.kind == "query"
+    assert provider.calls == 3
 
 
 def test_retrying_provider_does_not_retry_invalid_provider_output():
@@ -170,7 +186,7 @@ def test_retrying_provider_does_not_retry_invalid_provider_output():
     def invalid_output(_request):
         nonlocal calls
         calls += 1
-        raise ProviderOutputError("invalid model output")
+        raise QueryPlanValidationError("invalid model output")
 
     provider.generate = invalid_output
     retrying = RetryingProvider(
@@ -180,6 +196,6 @@ def test_retrying_provider_does_not_retry_invalid_provider_output():
         sleeper=lambda _: None,
     )
 
-    with pytest.raises(ProviderOutputError, match="invalid model output"):
+    with pytest.raises(QueryPlanValidationError, match="invalid model output"):
         retrying.generate(request())
     assert calls == 1

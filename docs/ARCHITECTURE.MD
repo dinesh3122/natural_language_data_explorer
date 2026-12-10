@@ -90,10 +90,11 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
   The selector wraps every adapter in `RetryingProvider`, which performs three
   retries after the initial generation attempt by default. Health checks remain
   single-pass so dependency outages are reported promptly.
-- Transient provider failures raise `RetryableProviderError` and are eligible
-  for retry. Invalid JSON/model output raises `ProviderOutputError`, while
-  invalid structured plans raise `QueryPlanValidationError`; both are surfaced
-  without retrying deterministic output failures.
+- Transient provider failures raise `ProviderTransportError` or
+  `ProviderTimeoutError` and are eligible for retry. Invalid JSON/model output
+  and invalid structured plans raise `QueryPlanValidationError`; both are
+  surfaced without retrying deterministic output failures. Invalid provider
+  settings raise `ProviderConfigurationError` and are never retried.
 - `src/hmda_explorer/query`: planned prompt construction, structured plan,
   guardrails, executor, and answer components.
 - `src/hmda_explorer/api`: planned health routes and core query route.

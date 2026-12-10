@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Mapping
 from urllib.parse import urlparse
 
+from .providers.contract import ProviderConfigurationError
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "data"
@@ -24,8 +26,8 @@ DEFAULT_PROVIDER_RETRY_BACKOFF_SECONDS = 0.25
 DEFAULT_DOTENV_PATH = PROJECT_ROOT / ".env"
 
 
-class ConfigurationError(ValueError):
-    """Raised when provider configuration is missing or invalid."""
+# Backward-compatible name for callers of the configuration module.
+ConfigurationError = ProviderConfigurationError
 
 
 @dataclass(frozen=True)
@@ -42,22 +44,26 @@ class ProviderSettings:
 
     def __post_init__(self) -> None:
         if not isinstance(self.provider, str) or not isinstance(self.model, str):
-            raise ConfigurationError("HMDA_PROVIDER and HMDA_MODEL must be strings")
+            raise ProviderConfigurationError(
+                "HMDA_PROVIDER and HMDA_MODEL must be strings"
+            )
         if not self.provider.strip():
-            raise ConfigurationError("HMDA_PROVIDER must not be empty")
+            raise ProviderConfigurationError("HMDA_PROVIDER must not be empty")
         if not self.model.strip():
-            raise ConfigurationError("HMDA_MODEL must not be empty")
+            raise ProviderConfigurationError("HMDA_MODEL must not be empty")
         parsed = urlparse(self.ollama_base_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-            raise ConfigurationError("OLLAMA_BASE_URL must be an HTTP(S) URL")
+            raise ProviderConfigurationError("OLLAMA_BASE_URL must be an HTTP(S) URL")
         if self.timeout_seconds <= 0:
-            raise ConfigurationError("HMDA_PROVIDER_TIMEOUT_SECONDS must be positive")
+            raise ProviderConfigurationError(
+                "HMDA_PROVIDER_TIMEOUT_SECONDS must be positive"
+            )
         if self.temperature < 0:
-            raise ConfigurationError("HMDA_TEMPERATURE cannot be negative")
+            raise ProviderConfigurationError("HMDA_TEMPERATURE cannot be negative")
         if self.max_retries < 0:
-            raise ConfigurationError("HMDA_PROVIDER_RETRIES cannot be negative")
+            raise ProviderConfigurationError("HMDA_PROVIDER_RETRIES cannot be negative")
         if self.retry_backoff_seconds < 0:
-            raise ConfigurationError(
+            raise ProviderConfigurationError(
                 "HMDA_PROVIDER_RETRY_BACKOFF_SECONDS cannot be negative"
             )
 
@@ -72,12 +78,12 @@ def _dotenv_values(path: Path) -> dict[str, str]:
         if not stripped or stripped.startswith("#"):
             continue
         if "=" not in stripped:
-            raise ConfigurationError(f"Invalid .env line {line_number}")
+            raise ProviderConfigurationError(f"Invalid .env line {line_number}")
         key, value = stripped.split("=", 1)
         key = key.strip()
         value = value.strip()
         if not key:
-            raise ConfigurationError(f"Invalid .env line {line_number}")
+            raise ProviderConfigurationError(f"Invalid .env line {line_number}")
         if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
             value = value[1:-1]
         values[key] = value
@@ -131,7 +137,9 @@ def load_provider_settings(
             )
         )
     except ValueError as exc:
-        raise ConfigurationError("Provider numeric settings must be valid numbers") from exc
+        raise ProviderConfigurationError(
+            "Provider numeric settings must be valid numbers"
+        ) from exc
 
     return ProviderSettings(
         provider=_setting(environment, dotenv, "HMDA_PROVIDER", DEFAULT_PROVIDER).lower(),

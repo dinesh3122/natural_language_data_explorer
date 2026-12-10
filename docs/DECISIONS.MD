@@ -88,14 +88,15 @@ not bypassed by retries.
 
 Status: `Accepted` · Date: 2026-12-09
 
-Transient provider failures use `RetryableProviderError` and may be retried by
-the shared retry wrapper. Malformed JSON/model output uses
-`ProviderOutputError`, while structurally invalid plans use
-`QueryPlanValidationError`; neither is retried as though the provider were
-unavailable. This preserves the distinction between “the provider could not
-respond,” “the model responded with malformed output,” and “the model
-responded with an invalid contract.” A bounded JSON-repair attempt remains an
-optional future enhancement and is not part of the default path.
+Transient provider failures use `ProviderTransportError` or
+`ProviderTimeoutError` and may be retried by the shared retry wrapper.
+Malformed JSON/model output and structurally invalid plans use
+`QueryPlanValidationError`; invalid settings use
+`ProviderConfigurationError`. These are not retried as though the provider
+were unavailable. This preserves the distinction between “the provider could
+not respond,” “the model responded with invalid output,” and “configuration is
+invalid.” A bounded JSON-repair attempt remains an optional future enhancement
+and is not part of the default path.
 
 ## Recording future decisions
 

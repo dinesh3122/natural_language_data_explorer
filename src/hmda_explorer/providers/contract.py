@@ -29,12 +29,16 @@ class ProviderError(RuntimeError):
     """Raised when a provider cannot produce a result."""
 
 
-class RetryableProviderError(ProviderError):
-    """Raised for transient provider failures that are safe to retry."""
+class ProviderTransportError(ProviderError):
+    """Raised when a provider request fails at the transport layer."""
 
 
-class ProviderOutputError(ProviderError):
-    """Raised when a provider response is malformed and should fail safely."""
+class ProviderTimeoutError(ProviderError):
+    """Raised when a provider request exceeds its timeout."""
+
+
+class ProviderConfigurationError(ProviderError):
+    """Raised when provider configuration cannot produce a valid request."""
 
 
 def _require_text(value: Any, name: str) -> str:
@@ -262,7 +266,7 @@ class RetryingProvider(LLMProvider):
         for attempt in range(self.max_retries + 1):
             try:
                 return self.provider.generate(provider_request)
-            except RetryableProviderError:
+            except (ProviderTransportError, ProviderTimeoutError):
                 if attempt >= self.max_retries:
                     raise
                 self._sleeper(self.backoff_seconds * (2**attempt))
@@ -285,7 +289,7 @@ def create_provider(settings: Any | None = None) -> LLMProvider:
     if settings is None:
         settings = load_provider_settings()
     if not isinstance(settings, ProviderSettings):
-        raise ContractError("create_provider requires ProviderSettings")
+        raise ProviderConfigurationError("create_provider requires ProviderSettings")
 
     if settings.provider == "ollama":
         from .ollama import OllamaProvider
@@ -295,4 +299,4 @@ def create_provider(settings: Any | None = None) -> LLMProvider:
             max_retries=settings.max_retries,
             backoff_seconds=settings.retry_backoff_seconds,
         )
-    raise ContractError(f"Unsupported provider: {settings.provider!r}")
+    raise ProviderConfigurationError(f"Unsupported provider: {settings.provider!r}")

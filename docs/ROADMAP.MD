@@ -46,9 +46,10 @@ Completed:
 - Add malformed-output and unavailable-provider handling at the adapter
   boundary.
 - Apply the shared three-retry generation policy to every provider adapter.
-- Keep transient generation failures (`RetryableProviderError`) distinct from
-  malformed output (`ProviderOutputError`) and invalid plans
-  (`QueryPlanValidationError`) so deterministic output failures are not retried.
+- Keep transient generation failures (`ProviderTransportError` and
+  `ProviderTimeoutError`) distinct from malformed output and invalid plans
+  (`QueryPlanValidationError`) and invalid settings
+  (`ProviderConfigurationError`) so deterministic failures are not retried.
 - Run a live smoke test that produces a structured plan when Ollama is
   available.
 
