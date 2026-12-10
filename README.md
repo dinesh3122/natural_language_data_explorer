@@ -3,11 +3,12 @@
 ## Current status
 
 The SQLite data foundation, provider-neutral query-plan contract, Ollama
-adapter, and explicit provider-output JSON Schema are implemented.
+adapter, explicit provider-output JSON Schema, SQLGlot guardrails, and
+read-only executor are implemented.
 Provider/model selection is configuration-driven via `.env`; copy
-`.env.example` to `.env` to override the defaults. The next Phase 3 work is
-SQL guardrails and read-only execution. Query orchestration, API, and
-Streamlit UI are not implemented yet.
+`.env.example` to `.env` to override the defaults. Phase 3 is complete. Query
+orchestration, API, answer formatting, and Streamlit UI are not implemented
+yet.
 
 The supplied local CSV contains 208,881 2024 applications from Los Angeles and
 Santa Barbara counties. The raw dataset is intentionally not a repository
@@ -26,7 +27,8 @@ Reusable application code lives under `src/hmda_explorer/`:
 - `schema.py`: application-facing schema catalog.
 - `providers/contract.py`: provider-neutral model contract and initial provider
   selection boundary.
-- `query/`: future query service, guardrails, executor, and answer components.
+- `query/`: SQLGlot guardrails and read-only executor, with query service and
+  answer components still to come.
 - `api/` and `ui/`: future API and Streamlit integrations.
 
 The files in `scripts/` are thin command-line wrappers around the `src`
@@ -72,6 +74,13 @@ This creates the ignored local file `data/hmda_2024.sqlite3` with:
 - `src/hmda_explorer/providers/ollama.py`: Ollama adapter for the configured
   model with explicit structured-output validation; it returns plans but never
   executes SQL.
+
+Validated query plans are checked with SQLGlot before execution. The policy
+allows bounded read-only `SELECT` queries, including joins, non-recursive CTEs,
+subqueries, and window functions, and rejects unsafe statements, identifiers,
+functions, literals, comments, and unbounded results. The executor uses a
+read-only SQLite connection and enforces timeout, row, cell, and truncation
+budgets.
 
 Transient provider generation failures receive three retries after the initial
 attempt by default, with exponential backoff. Malformed model output fails

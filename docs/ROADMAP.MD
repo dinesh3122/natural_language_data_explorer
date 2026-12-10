@@ -1,15 +1,13 @@
 # Implementation roadmap
 
-Status: `Phase 3 in progress — provider-output hardening complete; SQL guardrails next`
+Status: `Phase 3 complete — Phase 4 is next`
 
-Current phase: `Phase 3 — Guardrails and read-only execution`
+Current phase: `Phase 4 — Query service and API router`
 
 Phase 1, the SQLite data and semantic-schema foundation, is complete. The
-provider-neutral contract and Ollama adapter are complete and tested. The live
-smoke test confirms that `llama3:latest` is reachable and can return a
-structured plan, although the model's SQL still requires the planned guardrail
-validation before it can be executed. SQL guardrails, the executor, API, UI,
-and evaluation work have not started.
+provider-neutral contract and Ollama adapter are complete and tested. SQLGlot
+guardrails and the read-only SQLite executor are now implemented and tested.
+Query orchestration, API, UI, and evaluation work remain planned.
 
 The roadmap is ordered by dependency. A phase is complete only when its exit criteria are met and the relevant docs are updated. The first application is implemented before evaluation expansion and model optimization, as requested.
 
@@ -57,7 +55,7 @@ Exit criteria: provider tests run without a live model using fixtures, and a liv
 
 ## Phase 3 — Guardrails and read-only execution
 
-Status: `In progress — provider-output hardening complete; SQL guardrails next`
+Status: `Complete`
 
 ### Provider-output hardening
 
@@ -77,25 +75,30 @@ Status: `In progress — provider-output hardening complete; SQL guardrails next
 
 ### SQL guardrails and execution
 
-Status: `Planned`
+Status: `Complete`
 
-- Parse SQL with SQLGlot using the SQLite dialect and inspect its AST; do not
-  use regex as the SQL parser or security boundary.
-- Enforce the approved `SELECT` grammar from the parsed SQLGlot AST.
-- Allowlist tables, columns, functions, joins, grouping, ordering, and limits.
+- Parse SQL with SQLGlot using the SQLite dialect and inspect its AST; regex is
+  not used as the SQL parser or security boundary.
+- Enforce an approved, bounded `SELECT` grammar with allowlisted tables,
+  columns, functions, and named parameters.
+- Enable joins, non-recursive CTEs, nested subqueries, grouping, ordering,
+  aggregations, and window functions within explicit count/depth limits.
 - Require parameterization for values and reject interpolation of user text.
 - Reject writes, DDL, multiple statements, unsafe functions, unknown tables or
   columns, missing or unused parameters, comments/obfuscation bypasses,
   malformed SQL, and unbounded results.
-- Add timeout, row, cell, and answer-size budgets.
-- Execute only validated SQL through a read-only SQLite connection.
-- Return safe, actionable rejection reasons.
+- Execute only validated SQL through a read-only SQLite connection with timeout,
+  row, cell, and truncation budgets.
+- Return structured execution metadata and safe rejection/execution errors.
 
-Exit criteria: adversarial guardrail tests cover each rejection class and valid aggregation/filtering queries execute against a fixture database.
+Exit criteria met: adversarial guardrail tests cover the rejection classes;
+valid aggregation, join, CTE, subquery, and window queries validate; and
+validated queries execute against a fixture database. The focused suite and
+full suite pass (`61 passed`).
 
 ## Phase 4 — Query service and API router
 
-Status: `Planned`
+Status: `Next`
 
 - Orchestrate question intake, provider, validation, execution, and formatting.
 - Add request IDs and structured diagnostics.

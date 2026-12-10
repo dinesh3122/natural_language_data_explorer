@@ -1,11 +1,11 @@
 # Application architecture
 
-Status: `Phase 3 in progress — SQL guardrails next`
+Status: `Phase 3 complete — Phase 4 query service/API next`
 
 The data foundation, provider-neutral query-plan contract, Ollama adapter for
-`llama3:latest`, and explicit provider-output JSON Schema are implemented. The
-next boundary is SQL guardrails and a read-only executor; query orchestration,
-API, UI, and evaluation remain planned.
+`llama3:latest`, explicit provider-output JSON Schema, SQLGlot guardrails, and
+the read-only SQLite executor are implemented. Query orchestration, API, UI,
+and evaluation remain planned.
 
 ## Design principles
 
@@ -71,7 +71,16 @@ This is preferable to one generic schema query because it makes the important di
 
 ## Guardrails and trust boundaries
 
-The initial policy permits a narrow `SELECT` subset against the curated view: approved columns, approved joins if later needed, filters, grouping, aggregations, ordering, and bounded `LIMIT` clauses. SQLGlot parses SQL using the SQLite dialect and the policy inspects the resulting AST; regex is not used as the SQL parser or security boundary. The policy rejects multiple statements, comments or obfuscation used to bypass policy, unknown identifiers, writes and DDL, unsafe functions, unbounded results, malformed SQL, and unsupported dialect features.
+The initial policy permits a bounded `SELECT` subset against the curated view:
+approved columns, parameterized filters, grouping, aggregations, ordering,
+bounded `LIMIT` clauses, and explicitly enabled joins, non-recursive CTEs,
+subqueries, and window functions. SQLGlot parses SQL using the SQLite dialect
+and the policy inspects the resulting AST; regex is not used as the SQL parser
+or security boundary. The policy rejects multiple statements, comments or
+obfuscation used to bypass policy, unknown identifiers, writes and DDL, unsafe
+functions, unbounded results, malformed SQL, and unsupported dialect features.
+The default allowlist contains the curated application view; the policy is
+configurable so additional curated sources can be added deliberately later.
 
 Prompt instructions are not a security boundary. Parser/policy checks and database read-only permissions are defense in depth. Validation failures should return a safe reason without exposing prompts, secrets, or internal stack traces.
 
@@ -98,8 +107,9 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
 - Ollama receives `QUERY_PLAN_JSON_SCHEMA` through its structured-output
   request. A single bounded repair attempt is opt-in through
   `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` and disabled by default.
-- `src/hmda_explorer/query`: planned prompt construction, structured plan,
-  guardrails, executor, and answer components.
+- `src/hmda_explorer/query`: structured-plan guardrails and read-only executor
+  are implemented; prompt construction, orchestration, and answer components
+  remain planned.
 - `src/hmda_explorer/api`: planned health routes and core query route.
 - `src/hmda_explorer/ui`: planned Streamlit chat and transparent result display.
 - `evals`: frozen cases, metrics, model configuration, and failure reports.
@@ -125,15 +135,15 @@ Capture request ID, provider/model configuration, prompt/schema versions, genera
 
 ## Current-state boundary
 
-Current phase: Phase 3 — Guardrails and read-only execution. Implemented:
+Current phase: Phase 3 is complete; Phase 4 is next. Implemented:
 the `src/hmda_explorer` package layout, data transformation, dictionary
 manifest, schema contract, SQLite bootstrap workflow, database validation,
 provider selection, `.env` configuration, Ollama `llama3:latest` adapter,
-explicit provider-output JSON Schema, CLI wrappers, and focused tests. The live
-smoke test confirms structured output but also demonstrates that model SQL is
-untrusted: the observed plan referenced an unknown table and omitted
-parameters. Next: SQLGlot AST policy checks and the executor. Planned after
-that: result-to-natural-language formatter, query orchestration, API router,
-Streamlit UI, and evaluation harness. Update this section whenever one of
-those boundaries changes.
+explicit provider-output JSON Schema, SQLGlot AST policy checks, a read-only
+SQLite executor, CLI wrappers, and focused tests. The live smoke test confirms
+structured output but also demonstrates that model SQL is untrusted: the
+observed plan referenced an unknown table and omitted parameters. The next
+boundary is the query service/API router, followed by the result-to-natural-
+language formatter, Streamlit UI, and evaluation harness. Update this section
+whenever one of those boundaries changes.
 

@@ -113,6 +113,27 @@ This improves shape reliability without treating JSON validity as SQL safety.
 SQLGlot AST policy checks and the read-only executor remain necessary before
 any generated SQL can run.
 
+## D-014 — Enable bounded advanced SELECT constructs
+
+Status: `Accepted` · Date: 2026-12-09
+
+Allow joins, non-recursive CTEs, nested subqueries, grouping, ordering,
+aggregations, and window functions in the SQLGlot policy, while keeping explicit
+limits on joins, CTEs, nesting depth, window functions, SQL length, rows, and
+cells. The default source remains the single curated application view, so joins
+are currently self-joins unless another curated source is deliberately added to
+the allowlist.
+
+This gives the text-to-SQL agent enough expressive power for realistic HMDA
+questions without opening the raw tables or permitting arbitrary SQLite. The
+tradeoff is a larger policy surface and more AST tests; each construct must
+remain covered by adversarial and fixture execution tests. Recursive CTEs,
+implicit cross joins, unsafe functions, writes, and unbounded results remain
+disallowed.
+
+Evidence: `src/hmda_explorer/query/guardrails.py`,
+`src/hmda_explorer/query/executor.py`, and the focused guardrail/executor tests.
+
 ## Recording future decisions
 
 Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.
