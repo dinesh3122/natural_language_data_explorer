@@ -92,17 +92,17 @@ def expected_normalized_columns(manifest: Mapping[str, Any]) -> list[tuple[str, 
     for field in manifest["fields"]:
         name = field["normalized_name"]
         add(name, "INTEGER" if name == "activity_year" else "TEXT")
-    for name in numeric_fields:
+    for name in sorted(numeric_fields):
         add(f"{name}_numeric", "REAL")
-    for name in status_fields | identifier_status_fields:
+    for name in sorted(status_fields | identifier_status_fields):
         add(f"{name}_status", "TEXT")
-    for name in range_fields:
+    for name in sorted(range_fields):
         add(f"{name}_lower", "REAL")
         add(f"{name}_upper", "REAL")
         add(f"{name}_is_open_ended", "INTEGER")
-    for name in label_fields:
+    for name in sorted(label_fields):
         add(f"{name}_label", "TEXT")
-    for name in boolean_fields:
+    for name in sorted(boolean_fields):
         add(f"{name}_boolean", "INTEGER")
         add(f"{name}_status", "TEXT")
     add("county_name", "TEXT")

@@ -96,6 +96,13 @@ The dictionary JSON is tracked. Run `python3 scripts/generate_hmda_dictionary.py
 only when intentionally refreshing it from a locally supplied HMDA PDF; that
 source PDF is not part of the repository.
 
+Regenerate the evaluation-facing schema export after an intentional dictionary
+or application-view change:
+
+```bash
+python3 scripts/export_application_schema.py
+```
+
 This creates the ignored local file `data/hmda_2024.sqlite3` with:
 
 - `hmda_raw`: exact source headers and values stored as text.
@@ -117,6 +124,9 @@ This creates the ignored local file `data/hmda_2024.sqlite3` with:
   model-output parsing.
 - `src/hmda_explorer/query/prompts.py`: shared generation, repair, and answer
   prompts.
+- `data/application_schema.csv`: one row per application-facing queryable
+  column, including descriptions, labels, companions, and query guidance for
+  building the evaluation dataset.
 
 Validated query plans are checked with SQLGlot before execution. The policy
 allows bounded read-only `SELECT` queries, including joins, non-recursive CTEs,
@@ -168,7 +178,7 @@ attempt by default, with exponential backoff. The retry loop is inline in the
 provider client and can be configured through `.env`; malformed model output
 fails immediately and health checks remain single-pass.
 
-The current test suite contains 150 tests, including individual-field BM25 and
+The current test suite contains 151 tests, including individual-field BM25 and
 semantic ranking, permanent-cache behavior, ambiguity handling, prompt budget
 enforcement, provider-grounded answer synthesis with deterministic fallback,
 and safe API diagnostics.

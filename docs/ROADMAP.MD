@@ -176,7 +176,7 @@ Status: `Complete`
 Exit criteria met: the reproducible local run and tracked embedding cache
 load; full database validation passes, including row-by-row raw preservation;
 the data-backed smoke suite passes; diagnostics are covered for safe provider
-errors and rejected SQL; the full test suite passes (`150 passed`); and README
+errors and rejected SQL; the full test suite passes (`151 passed`); and README
 and living docs describe the current release. Phase 7 is now the next phase.
 
 ## Phase 7 — Evaluation dataset and baseline
@@ -184,6 +184,9 @@ and living docs describe the current release. Phase 7 is now the next phase.
 Status: `Planned after first app`
 
 - Freeze representative questions with expected query/result semantics, category, difficulty, and edge-case annotations.
+- Use the tracked `data/application_schema.csv` export as the starting field
+  catalog for evaluation cases; keep raw audit-only columns out of the eval
+  question surface.
 - Include aggregations, grouping, filters, null/messy values, ranges, coded labels, ambiguity, nonexistent fields, and unanswerable requests.
 - Build a headless harness that records model/configuration, generated SQL, guardrail decision, execution outcome, answer, latency, and correctness.
 - Establish a baseline and publish failures, not only aggregate scores.
