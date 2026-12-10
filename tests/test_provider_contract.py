@@ -5,11 +5,13 @@ from hmda_explorer.providers.contract import (
     LLMProvider,
     ProviderError,
     ProviderHealth,
+    ProviderOutputError,
     ProviderRequest,
     ProviderResult,
     QueryPlan,
     QueryPlanValidationError,
     RetryingProvider,
+    RetryableProviderError,
 )
 from hmda_explorer.schema import load_schema
 
@@ -128,7 +130,7 @@ class FlakyProvider(FakeProvider):
     def generate(self, provider_request: ProviderRequest) -> ProviderResult:
         self.calls += 1
         if self.calls <= self.failures:
-            raise ProviderError("temporary provider failure")
+            raise RetryableProviderError("temporary provider failure")
         return super().generate(provider_request)
 
 
@@ -159,3 +161,25 @@ def test_retrying_provider_reraises_after_three_retries():
     with pytest.raises(ProviderError, match="temporary"):
         retrying.generate(request())
     assert provider.calls == 4
+
+
+def test_retrying_provider_does_not_retry_invalid_provider_output():
+    provider = FlakyProvider(failures=0)
+    calls = 0
+
+    def invalid_output(_request):
+        nonlocal calls
+        calls += 1
+        raise ProviderOutputError("invalid model output")
+
+    provider.generate = invalid_output
+    retrying = RetryingProvider(
+        provider,
+        max_retries=3,
+        backoff_seconds=0,
+        sleeper=lambda _: None,
+    )
+
+    with pytest.raises(ProviderOutputError, match="invalid model output"):
+        retrying.generate(request())
+    assert calls == 1

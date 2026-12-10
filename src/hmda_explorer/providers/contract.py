@@ -29,6 +29,14 @@ class ProviderError(RuntimeError):
     """Raised when a provider cannot produce a result."""
 
 
+class RetryableProviderError(ProviderError):
+    """Raised for transient provider failures that are safe to retry."""
+
+
+class ProviderOutputError(ProviderError):
+    """Raised when a provider response is malformed and should fail safely."""
+
+
 def _require_text(value: Any, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ContractError(f"{name} must be a non-empty string")
@@ -254,7 +262,7 @@ class RetryingProvider(LLMProvider):
         for attempt in range(self.max_retries + 1):
             try:
                 return self.provider.generate(provider_request)
-            except ProviderError:
+            except RetryableProviderError:
                 if attempt >= self.max_retries:
                     raise
                 self._sleeper(self.backoff_seconds * (2**attempt))

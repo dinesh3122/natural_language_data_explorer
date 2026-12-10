@@ -71,9 +71,10 @@ This creates the ignored local file `data/hmda_2024.sqlite3` with:
 - `src/hmda_explorer/providers/ollama.py`: Ollama adapter for the configured
   model; it returns plans but never executes SQL.
 
-Provider generation calls receive three retries after the initial attempt by
-default, with exponential backoff. The retry policy is shared across provider
-adapters and can be configured through `.env`; health checks remain single-pass.
+Transient provider generation failures receive three retries after the initial
+attempt by default, with exponential backoff. Malformed model output fails
+immediately. The retry policy is shared across provider adapters and can be
+configured through `.env`; health checks remain single-pass.
 - `import_metadata` and `field_metadata` for reproducibility.
 
 The two local CSV header aliases are handled during ingestion:

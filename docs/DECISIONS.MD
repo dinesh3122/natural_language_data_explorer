@@ -36,7 +36,7 @@ The provider returns SQL, parameters, intent/assumptions, a clarification reques
 
 Status: `Accepted` · Date: 2026-12-09
 
-Model output is untrusted. Use a parser and explicit policy checks for a narrow read-only grammar, known tables and columns, bound values, and result limits. Reject writes, DDL, multiple statements, unsafe functions, unknown fields, malformed SQL, and bypass attempts. Prompt-only rules and regex-only checks are insufficient. Some valid SQL will be rejected until the grammar is deliberately expanded; that is an acceptable trust tradeoff for the demo.
+Model output is untrusted. Use SQLGlot with the SQLite dialect and explicit AST policy checks for a narrow read-only grammar, known tables and columns, bound values, and result limits. Reject writes, DDL, multiple statements, unsafe functions, unknown fields, malformed SQL, and bypass attempts. Prompt-only rules and regex-only checks are insufficient. Regex remains acceptable for unrelated data-ingestion parsing, but not as the SQL parser or security boundary. Some valid SQL will be rejected until the grammar is deliberately expanded; that is an acceptable trust tradeoff for the demo.
 
 ## D-007 — Implement the end-to-end app before model optimization
 
@@ -74,11 +74,11 @@ file or edits to the contract.
 Status: `Accepted` · Date: 2026-12-09
 
 Provider generation can fail transiently because of a local service restart,
-timeout, malformed model output, or another provider-level error. Wrap every
-provider selected by the factory in `RetryingProvider`, using three retries
-after the initial attempt and exponential backoff by default. The policy is
-configured through `HMDA_PROVIDER_RETRIES` and
-`HMDA_PROVIDER_RETRY_BACKOFF_SECONDS`; health checks remain single-pass.
+timeout, rate limit, or server error. Wrap every provider selected by the
+factory in `RetryingProvider`, using three retries after the initial attempt
+and exponential backoff by default. The policy is configured through
+`HMDA_PROVIDER_RETRIES` and `HMDA_PROVIDER_RETRY_BACKOFF_SECONDS`; health
+checks remain single-pass. Malformed model output is not considered transient.
 
 This keeps retry behavior consistent across providers and prevents each adapter
 from implementing a different policy. SQL validation remains downstream and is
@@ -88,11 +88,14 @@ not bypassed by retries.
 
 Status: `Accepted` · Date: 2026-12-09
 
-Provider transport or generation failures use `ProviderError` and may be
-retried by the shared retry wrapper. Invalid provider output uses the more
-specific `QueryPlanValidationError` and is not retried as though the provider
-were unavailable. This preserves the distinction between “the model could not
-respond” and “the model responded with an invalid contract.”
+Transient provider failures use `RetryableProviderError` and may be retried by
+the shared retry wrapper. Malformed JSON/model output uses
+`ProviderOutputError`, while structurally invalid plans use
+`QueryPlanValidationError`; neither is retried as though the provider were
+unavailable. This preserves the distinction between “the provider could not
+respond,” “the model responded with malformed output,” and “the model
+responded with an invalid contract.” A bounded JSON-repair attempt remains an
+optional future enhancement and is not part of the default path.
 
 ## Recording future decisions
 

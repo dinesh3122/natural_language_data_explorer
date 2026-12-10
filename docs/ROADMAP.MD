@@ -46,8 +46,9 @@ Completed:
 - Add malformed-output and unavailable-provider handling at the adapter
   boundary.
 - Apply the shared three-retry generation policy to every provider adapter.
-- Keep generation failures (`ProviderError`) distinct from invalid plans
-  (`QueryPlanValidationError`) so only generation failures are retried.
+- Keep transient generation failures (`RetryableProviderError`) distinct from
+  malformed output (`ProviderOutputError`) and invalid plans
+  (`QueryPlanValidationError`) so deterministic output failures are not retried.
 - Run a live smoke test that produces a structured plan when Ollama is
   available.
 
@@ -72,7 +73,9 @@ Status: `Planned`
 
 ### SQL guardrails and execution
 
-- Parse SQL structurally and enforce the approved `SELECT` grammar.
+- Parse SQL with SQLGlot using the SQLite dialect and inspect its AST; do not
+  use regex as the SQL parser or security boundary.
+- Enforce the approved `SELECT` grammar from the parsed SQLGlot AST.
 - Allowlist tables, columns, functions, joins, grouping, ordering, and limits.
 - Require parameterization for values and reject interpolation of user text.
 - Reject writes, DDL, multiple statements, unsafe functions, unknown tables or

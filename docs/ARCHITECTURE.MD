@@ -71,7 +71,7 @@ This is preferable to one generic schema query because it makes the important di
 
 ## Guardrails and trust boundaries
 
-The initial policy permits a narrow `SELECT` subset against the curated view: approved columns, approved joins if later needed, filters, grouping, aggregations, ordering, and bounded `LIMIT` clauses. It rejects multiple statements, comments or obfuscation used to bypass policy, unknown identifiers, writes and DDL, unsafe functions, unbounded results, malformed SQL, and unsupported dialect features.
+The initial policy permits a narrow `SELECT` subset against the curated view: approved columns, approved joins if later needed, filters, grouping, aggregations, ordering, and bounded `LIMIT` clauses. SQLGlot parses SQL using the SQLite dialect and the policy inspects the resulting AST; regex is not used as the SQL parser or security boundary. The policy rejects multiple statements, comments or obfuscation used to bypass policy, unknown identifiers, writes and DDL, unsafe functions, unbounded results, malformed SQL, and unsupported dialect features.
 
 Prompt instructions are not a security boundary. Parser/policy checks and database read-only permissions are defense in depth. Validation failures should return a safe reason without exposing prompts, secrets, or internal stack traces.
 
@@ -90,9 +90,10 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
   The selector wraps every adapter in `RetryingProvider`, which performs three
   retries after the initial generation attempt by default. Health checks remain
   single-pass so dependency outages are reported promptly.
-- Provider transport/generation failures raise `ProviderError` and are eligible
-  for retry. Invalid structured output raises `QueryPlanValidationError` and
-  is surfaced without retrying a deterministic validation failure.
+- Transient provider failures raise `RetryableProviderError` and are eligible
+  for retry. Invalid JSON/model output raises `ProviderOutputError`, while
+  invalid structured plans raise `QueryPlanValidationError`; both are surfaced
+  without retrying deterministic output failures.
 - `src/hmda_explorer/query`: planned prompt construction, structured plan,
   guardrails, executor, and answer components.
 - `src/hmda_explorer/api`: planned health routes and core query route.
