@@ -142,6 +142,8 @@ Status: `Next`
 - Verify logs and diagnostics are useful but do not contain secrets or unnecessary raw data.
 - Add regression coverage for ambiguous questions whose provider output mixes
   query fields with clarification text.
+- Keep provider prompts within the configured model context using deterministic
+  preflight checks and hybrid schema retrieval.
 - Document setup, model choice, limitations, demo flow, and known failures.
 - Review architecture and decision records against the implementation.
 

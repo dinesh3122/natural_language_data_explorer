@@ -6,6 +6,7 @@ from hmda_explorer.config import ProviderSettings
 from hmda_explorer.providers.contract import (
     QUERY_PLAN_JSON_SCHEMA,
     ProviderRequest,
+    ProviderTimeoutError,
     QueryPlanValidationError,
 )
 from hmda_explorer.providers.ollama import OllamaProvider, ProviderError
@@ -195,6 +196,31 @@ def test_ollama_health_reports_reachable_model(monkeypatch):
     health = instance.health()
     assert health.available is True
     assert health.model == "llama3:latest"
+
+
+def test_ollama_closes_response_when_generation_times_out(monkeypatch):
+    instance = provider()
+
+    class TimeoutResponse:
+        def __init__(self):
+            self.closed = False
+
+        def read(self):
+            raise TimeoutError("generation timed out")
+
+        def close(self):
+            self.closed = True
+
+    response = TimeoutResponse()
+    monkeypatch.setattr(
+        "hmda_explorer.providers.ollama.urlopen",
+        lambda *args, **kwargs: response,
+    )
+
+    with pytest.raises(ProviderTimeoutError):
+        instance._request_json("POST", "/api/generate", {"prompt": "cancel me"})
+
+    assert response.closed is True
 
 
 def test_ollama_health_handles_unavailable_service(monkeypatch):

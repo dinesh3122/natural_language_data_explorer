@@ -106,6 +106,9 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
   and invalid structured plans raise `QueryPlanValidationError`; both are
   surfaced without retrying deterministic output failures. Invalid provider
   settings raise `ProviderConfigurationError` and are never retried.
+- The Ollama adapter explicitly closes its HTTP response on timeout so the
+  client-side timeout aborts the in-flight generation instead of leaving the
+  request running after the API returns an error.
 - Ollama receives `QUERY_PLAN_JSON_SCHEMA` through its structured-output
   request. A single bounded repair attempt is opt-in through
   `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` and disabled by default.

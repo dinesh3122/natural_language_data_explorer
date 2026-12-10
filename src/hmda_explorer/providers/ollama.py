@@ -52,9 +52,10 @@ class OllamaProvider(LLMProvider):
             headers={"Content-Type": "application/json"},
             method=method,
         )
+        response = None
         try:
-            with urlopen(request, timeout=self.settings.timeout_seconds) as response:
-                body = response.read().decode("utf-8")
+            response = urlopen(request, timeout=self.settings.timeout_seconds)
+            body = response.read().decode("utf-8")
         except HTTPError as exc:
             if exc.code == 429 or exc.code >= 500:
                 raise ProviderTransportError("Ollama request failed transiently") from exc
@@ -63,6 +64,12 @@ class OllamaProvider(LLMProvider):
             raise ProviderTimeoutError("Ollama request timed out") from exc
         except (URLError, OSError) as exc:
             raise ProviderTransportError("Ollama request failed at the transport layer") from exc
+        finally:
+            # Closing the response socket aborts an in-flight Ollama generation
+            # when the client-side timeout fires instead of leaving the server
+            # request running after the API has returned an error.
+            if response is not None:
+                response.close()
         try:
             parsed = json.loads(body)
         except json.JSONDecodeError as exc:
