@@ -29,6 +29,12 @@ DEFAULT_DENIED_FUNCTIONS = frozenset(
     }
 )
 
+DEFAULT_ACTIVITY_YEAR = 2024
+DEFAULT_COUNTY_NAMES = frozenset(
+    {"Los Angeles County", "Santa Barbara County"}
+)
+DEFAULT_COUNTY_CODES = frozenset({"06037", "06083"})
+
 
 class GuardrailError(QueryPlanValidationError):
     """Raised when generated SQL fails query-plan validation policy."""
@@ -59,24 +65,13 @@ class GuardrailPolicy:
     max_subquery_depth: int = 3
     max_window_functions: int = 5
     hidden_coded_columns: frozenset[str] = frozenset()
-    categorical_value_domains: Mapping[str, frozenset[str]] = field(
-        default_factory=dict
-    )
     label_companions: Mapping[str, str] = field(default_factory=dict)
+    activity_year: int = DEFAULT_ACTIVITY_YEAR
+    allowed_county_names: frozenset[str] = DEFAULT_COUNTY_NAMES
+    allowed_county_codes: frozenset[str] = DEFAULT_COUNTY_CODES
 
     @classmethod
     def from_catalog(cls, catalog: Any, **overrides: Any) -> "GuardrailPolicy":
-        categorical_domains: dict[str, frozenset[str]] = {}
-        for item in catalog.prompt_schema():
-            values = {
-                str(value["label"])
-                for value in item.get("published_values", ())
-                if isinstance(value, Mapping)
-                and isinstance(value.get("label"), str)
-                and value["label"].strip()
-            }
-            if values:
-                categorical_domains[str(item["name"]).lower()] = frozenset(values)
         hidden_coded_columns = frozenset(
             str(name).lower() for name in catalog.scope["code_label_fields"]
         )
@@ -87,8 +82,16 @@ class GuardrailPolicy:
         return cls(
             allowed_columns=frozenset(catalog.queryable_columns),
             hidden_coded_columns=hidden_coded_columns,
-            categorical_value_domains=categorical_domains,
             label_companions=label_companions,
+            activity_year=int(catalog.manifest["scope"]["activity_year"]),
+            allowed_county_names=frozenset(
+                str(county["name"])
+                for county in catalog.manifest["scope"].get("counties", ())
+            ),
+            allowed_county_codes=frozenset(
+                str(county["fips"])
+                for county in catalog.manifest["scope"].get("counties", ())
+            ),
             **overrides,
         )
 
@@ -164,15 +167,6 @@ def _is_scalar_aggregate(expression: exp.Select) -> bool:
     )
 
 
-def _categorical_domain(
-    column: exp.Expression,
-    policy: GuardrailPolicy,
-) -> frozenset[str] | None:
-    if not isinstance(column, exp.Column):
-        return None
-    return policy.categorical_value_domains.get(column.name.lower())
-
-
 def _value_from_literal_or_parameter(
     expression: exp.Expression,
     parameters: Mapping[str, Any],
@@ -186,39 +180,145 @@ def _value_from_literal_or_parameter(
     return False, None
 
 
-def _validate_categorical_parameters(
+def _scope_domain(column_name: str, policy: GuardrailPolicy) -> frozenset[str] | None:
+    if column_name == "activity_year":
+        return frozenset({str(policy.activity_year)})
+    if column_name == "county_name":
+        return policy.allowed_county_names
+    if column_name == "county_code":
+        return policy.allowed_county_codes
+    return None
+
+
+def _normalize_activity_year(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return None
+
+
+def _scope_value_is_allowed(
+    column_name: str,
+    value: Any,
+    policy: GuardrailPolicy,
+) -> bool:
+    if column_name == "activity_year":
+        return _normalize_activity_year(value) == policy.activity_year
+    domain = _scope_domain(column_name, policy)
+    return isinstance(value, str) and value in (domain or frozenset())
+
+
+def _scope_columns(expression: exp.Expression, policy: GuardrailPolicy) -> list[exp.Column]:
+    scope_names = {"activity_year", "county_name", "county_code"}
+    return [
+        column
+        for column in expression.find_all(exp.Column)
+        if column.name.lower() in scope_names
+    ]
+
+
+def _under_negation(expression: exp.Expression) -> bool:
+    parent = expression.parent
+    while parent is not None and not isinstance(parent, exp.Select):
+        if isinstance(parent, exp.Not):
+            return True
+        parent = parent.parent
+    return False
+
+
+def _validate_scope_value(
+    column_name: str,
+    value_expression: exp.Expression,
+    parameters: Mapping[str, Any],
+    policy: GuardrailPolicy,
+) -> None:
+    present, value = _value_from_literal_or_parameter(value_expression, parameters)
+    if not present:
+        _reject(
+            "scope_predicate_not_allowed",
+            f"Scope filters on {column_name} must use a literal or named parameter",
+        )
+    if not _scope_value_is_allowed(column_name, value, policy):
+        if column_name == "activity_year":
+            _reject(
+                "activity_year_out_of_scope",
+                f"Only activity year {policy.activity_year} is available",
+            )
+        _reject(
+            "county_out_of_scope",
+            "Only Los Angeles and Santa Barbara counties are available",
+        )
+
+
+def _validate_scope_predicates(
     ast: exp.Expression,
     parameters: Mapping[str, Any],
     policy: GuardrailPolicy,
 ) -> None:
-    """Reject values that cannot match a visible categorical field."""
-    comparisons: list[tuple[exp.Expression, exp.Expression]] = []
-    comparisons.extend(
-        (comparison.left, comparison.right)
-        for comparison in ast.find_all(exp.EQ)
-    )
-    for expression in ast.find_all(exp.In):
-        if isinstance(expression.this, exp.Column):
-            comparisons.extend(
-                (expression.this, item) for item in expression.expressions
+    """Keep explicit activity-year and county predicates inside dataset scope."""
+    predicates = tuple(ast.find_all(exp.Predicate))
+    for predicate in predicates:
+        columns = _scope_columns(predicate, policy)
+        if not columns:
+            continue
+        if _under_negation(predicate):
+            _reject(
+                "scope_predicate_not_allowed",
+                "Dataset scope filters cannot be negated",
             )
 
-    for column, value_expression in comparisons:
-        domain = _categorical_domain(column, policy)
-        if not domain:
+        if isinstance(predicate, exp.Is):
+            # NULL checks do not introduce an out-of-scope year or county.
             continue
-        present, value = _value_from_literal_or_parameter(
-            value_expression,
-            parameters,
-        )
-        if not present or value is None:
-            continue
-        if not isinstance(value, str) or value not in domain:
-            _reject(
-                "invalid_categorical_value",
-                f"Value for {column.name} is not a valid HMDA label; "
-                f"use one of the published labels or query {column.name}_label.",
+
+        if isinstance(predicate, exp.EQ):
+            left, right = predicate.left, predicate.right
+            scope_column = next(
+                (
+                    column
+                    for column in (left, right)
+                    if isinstance(column, exp.Column)
+                    and column.name.lower() in {"activity_year", "county_name", "county_code"}
+                ),
+                None,
             )
+            if scope_column is None:
+                continue
+            other = right if scope_column is left else left
+            if isinstance(other, exp.Column):
+                continue
+            _validate_scope_value(
+                scope_column.name.lower(), other, parameters, policy
+            )
+            continue
+
+        if isinstance(predicate, exp.In):
+            target = predicate.this
+            if not isinstance(target, exp.Column):
+                continue
+            column_name = target.name.lower()
+            if column_name not in {"activity_year", "county_name", "county_code"}:
+                continue
+            if not predicate.expressions:
+                _reject(
+                    "scope_predicate_not_allowed",
+                    f"Scope filters on {column_name} require explicit values",
+                )
+            for value_expression in predicate.expressions:
+                _validate_scope_value(
+                    column_name, value_expression, parameters, policy
+                )
+            continue
+
+        _reject(
+            "scope_predicate_not_allowed",
+            "Activity year and county filters must use equality or IN predicates",
+        )
 
 
 def _bounded_integer_clause(
@@ -363,7 +463,7 @@ def validate_query_plan(
     if unused:
         _reject("unused_parameter", f"Unused SQL parameters: {sorted(unused)}")
 
-    _validate_categorical_parameters(ast, parameters, policy)
+    _validate_scope_predicates(ast, parameters, policy)
 
     limit = _bounded_integer_clause(
         ast,

@@ -165,8 +165,11 @@ Status: `Complete`
   BM25. Document-vector generation is a one-time explicit script.
 - Keep raw categorical codes in the raw/normalized audit layers, but expose
   only human-readable label companions in the application view and allowlist.
-  Prefer derived semantic fields for broad questions and reject invalid
-  categorical parameter values before SQLite execution.
+  Prefer derived semantic fields for broad questions. Keep categorical value
+  correctness in the prompt, retrieval, and evaluation layers rather than
+  rejecting safe queries solely because a value is absent from a dictionary
+  domain. Enforce the dataset boundary in SQL: only 2024 and Los Angeles or
+  Santa Barbara may be named by explicit year/county predicates.
 - Support follow-up questions with the last five complete session exchanges.
   Send only UI-visible user questions and natural-language answers or
   clarifications; exclude SQL, rows, parameters, assumptions, and diagnostics.
@@ -176,7 +179,7 @@ Status: `Complete`
 Exit criteria met: the reproducible local run and tracked embedding cache
 load; full database validation passes, including row-by-row raw preservation;
 the data-backed smoke suite passes; diagnostics are covered for safe provider
-errors and rejected SQL; the full test suite passes (`151 passed`); and README
+errors and rejected SQL; the full test suite passes (`160 passed`); and README
 and living docs describe the current release. Phase 7 is now the next phase.
 
 ## Phase 7 — Evaluation dataset and baseline

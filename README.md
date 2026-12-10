@@ -6,9 +6,9 @@ The SQLite data foundation, provider-neutral query-plan contract, consolidated
 provider client for OpenAI `gpt-6.1-sol` and Ollama fallback, explicit
 provider-output JSON Schema, SQLGlot guardrails, and read-only executor are implemented.
 Provider/model selection is configuration-driven via `.env`; copy
-`.env.example` to `.env` to override the defaults. Phase 5 is complete. The
-query service, deterministic answer formatter, FastAPI API, and Streamlit UI
-are implemented. Phase 6 end-to-end hardening is complete: deterministic
+`.env.example` to `.env` to override the defaults. The query service,
+deterministic answer formatter, FastAPI API, and Streamlit UI are implemented.
+Phase 6 end-to-end hardening is complete: deterministic
 preflight, hybrid column retrieval, provider prompt budgets, full database
 validation, data-backed smoke tests, and diagnostic redaction are verified.
 Phase 7 evaluation work is next.
@@ -178,10 +178,10 @@ attempt by default, with exponential backoff. The retry loop is inline in the
 provider client and can be configured through `.env`; malformed model output
 fails immediately and health checks remain single-pass.
 
-The current test suite contains 151 tests, including individual-field BM25 and
+The current test suite contains 160 tests, including individual-field BM25 and
 semantic ranking, permanent-cache behavior, ambiguity handling, prompt budget
 enforcement, provider-grounded answer synthesis with deterministic fallback,
-and safe API diagnostics.
+safe API diagnostics, and strict rejection of out-of-scope years or counties.
 
 Run the real-data smoke suite after bootstrapping the database:
 

@@ -460,7 +460,7 @@ Evidence: `src/hmda_explorer/query/schema_retrieval.py`,
 
 ## D-028 — Query categorical labels, not raw HMDA codes
 
-Status: `Accepted` · Date: 2026-12-10
+Status: `Accepted for the model-facing column boundary; domain rejection superseded by D-032` · Date: 2026-12-10
 
 Keep categorical source codes losslessly in `hmda_raw` and
 `hmda_normalized`, but remove those base code columns from the
@@ -470,12 +470,11 @@ derived semantic fields such as `derived_ethnicity`. Raw codes remain available
 to ingestion, audit, data-quality reporting, and future export workflows, not
 to generated user SQL.
 
-Add dictionary-backed categorical domains to the guardrail policy. Reject
-attempts to use a hidden raw code column and reject parameter or literal values
-that are not published labels for a visible categorical column. This converts
-the previous silent-zero failure mode into an explicit validation error. The
-provider prompt also tells the model to prefer derived fields for broad
-questions and label companions for slot-specific questions.
+Reject attempts to use a hidden raw code column. The provider prompt tells the
+model to prefer derived fields for broad questions and label companions for
+slot-specific questions. The former dictionary-domain rejection of every
+parameter or literal value is superseded by D-032 because it conflated semantic
+correctness with SQL safety.
 
 The tradeoff is that exact code-level analysis is no longer available through
 the initial text-to-SQL surface. That is acceptable for this user-facing demo:
@@ -487,6 +486,34 @@ Evidence: `src/hmda_explorer/schema.py`,
 `src/hmda_explorer/query/guardrails.py`,
 `src/hmda_explorer/query/prompts.py`, and the schema/bootstrap/guardrail
 tests.
+
+## D-032 — Keep hard SQL guardrails minimal and enforce the dataset boundary
+
+Status: `Accepted` · Date: 2026-12-10
+
+Keep the hard SQL boundary focused on properties the application can verify
+reliably: one read-only SQL statement, approved views/columns, safe SQLGlot
+operations and functions, bounded result/time/query budgets, named-parameter
+handling, and rejection of writes, DDL, comments used for bypasses, malformed
+SQL, and unknown identifiers. Continue hiding raw HMDA code columns when a
+human-readable companion is available.
+
+Do not reject a safe categorical value merely because it is not present in a
+dictionary-derived value domain. HMDA dictionaries describe the meaning of
+fields, but domain matching can create false negatives for numeric fields,
+derived values, evolving code sets, and valid user-supplied parameters. Use
+retrieval, prompt guidance, deterministic preflight, and the evaluation suite
+to improve semantic correctness instead.
+
+Because this application is intentionally scoped to the supplied dataset, add
+a strict scope check for explicit predicates: `activity_year` may only select
+2024, while `county_name` and `county_code` may only select Los Angeles or
+Santa Barbara. Only equality and `IN` predicates are accepted for these scope
+fields; ranges, `LIKE`, negation, and other ambiguous scope expressions are
+rejected rather than silently broadening the dataset.
+
+Evidence: `src/hmda_explorer/query/guardrails.py`,
+`tests/test_guardrails.py`, and the data-backed smoke suite.
 
 ## D-029 — Use provider-grounded answer synthesis after execution
 

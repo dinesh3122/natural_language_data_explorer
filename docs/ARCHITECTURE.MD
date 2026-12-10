@@ -134,10 +134,14 @@ automate parameter placement.
 The default allowlist contains the curated application view; the policy is
 configurable so additional curated sources can be added deliberately later.
 Raw coded categorical columns are rejected with a specific guardrail error even
-if a caller attempts to name them directly. For visible categorical and label
-companion columns, parameter values are checked against the published HMDA
-labels before execution, preventing a mismatched label from silently returning
-zero rows.
+if a caller attempts to name them directly. Categorical value-domain matching is
+not a hard SQL safety check: the dictionary can describe labels without fully
+enumerating every valid or derived value, and an over-strict domain check can
+reject otherwise safe analysis. Correctness is covered by the evaluation suite.
+The dataset boundary is hard: explicit `activity_year` predicates must select
+2024, and explicit `county_name`/`county_code` predicates may select only Los
+Angeles or Santa Barbara. Scope predicates must use equality or `IN`; ambiguous
+or out-of-scope scope filters are rejected before execution.
 
 When validation fails after provider generation, the API returns the rejected
 SQL alongside the guardrail code and message. The UI labels it “Rejected SQL
@@ -152,7 +156,7 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
 - `src/hmda_explorer/data`: dictionary, transformation, bootstrap, and
   validation implementations.
 - `src/hmda_explorer/schema.py`: catalog, dictionary metadata, queryable-column
-  contract, label-companion boundary, and categorical value domains.
+  contract, label-companion boundary, and field metadata.
 - `src/hmda_explorer/providers/contract.py`: stable provider request/result,
   error, and interface contracts.
 - `src/hmda_explorer/providers/client.py`: provider selection, OpenAI/Ollama
@@ -249,7 +253,7 @@ SQLite executor, query service, deterministic answer formatter, FastAPI router,
 Streamlit UI, deterministic preflight, bounded lexical schema retrieval,
   session-only conversational context,
   default hybrid column retrieval with a committed Cohere cache,
-  label-companion-only categorical querying and semantic parameter validation,
+  label-companion-only categorical querying and strict dataset-scope validation,
   provider-grounded answer synthesis with deterministic fallback,
   prompt-budget enforcement, CLI wrappers, data-backed smoke regression, safe
   provider-error redaction, and focused tests. The live smoke test confirms

@@ -162,23 +162,103 @@ def test_guardrails_reject_raw_coded_columns_in_favor_of_label_companions(policy
     assert "applicant_ethnicity-1_label" in str(error.value)
 
 
-def test_guardrails_accept_label_companion_values_and_reject_unknown_labels(policy):
+def test_guardrails_do_not_reject_safe_categorical_values_by_dictionary_domain(policy):
     validate(
         'SELECT COUNT(*) FROM v_hmda_applications '
         'WHERE "applicant_ethnicity-1_label" = :ethnicity',
         policy,
         {"ethnicity": "Hispanic or Latino"},
     )
+    # Semantic label correctness is measured through the eval suite rather than
+    # treated as a hard SQL-safety boundary.
+    validate(
+        "SELECT COUNT(*) FROM v_hmda_applications "
+        "WHERE derived_ethnicity = :ethnicity",
+        policy,
+        {"ethnicity": "Hispanic"},
+    )
 
+
+@pytest.mark.parametrize(
+    ("sql", "parameters"),
+    [
+        (
+            "SELECT COUNT(*) FROM v_hmda_applications "
+            "WHERE activity_year = :year",
+            {"year": 2024},
+        ),
+        (
+            "SELECT COUNT(*) FROM v_hmda_applications "
+            "WHERE county_name IN (:la, :santa_barbara)",
+            {
+                "la": "Los Angeles County",
+                "santa_barbara": "Santa Barbara County",
+            },
+        ),
+        (
+            "SELECT COUNT(*) FROM v_hmda_applications "
+            "WHERE county_code IN (:la, :santa_barbara)",
+            {"la": "06037", "santa_barbara": "06083"},
+        ),
+    ],
+)
+def test_guardrails_allow_only_in_scope_year_and_counties(
+    policy, sql, parameters
+):
+    validate(sql, policy, parameters)
+
+
+@pytest.mark.parametrize(
+    ("sql", "parameters", "code"),
+    [
+        (
+            "SELECT COUNT(*) FROM v_hmda_applications "
+            "WHERE activity_year = :year",
+            {"year": 2023},
+            "activity_year_out_of_scope",
+        ),
+        (
+            "SELECT COUNT(*) FROM v_hmda_applications "
+            "WHERE activity_year = 2023",
+            {},
+            "activity_year_out_of_scope",
+        ),
+        (
+            "SELECT COUNT(*) FROM v_hmda_applications "
+            "WHERE county_name = :county",
+            {"county": "Orange County"},
+            "county_out_of_scope",
+        ),
+        (
+            "SELECT COUNT(*) FROM v_hmda_applications "
+            "WHERE county_code = :county_code",
+            {"county_code": "06059"},
+            "county_out_of_scope",
+        ),
+        (
+            "SELECT COUNT(*) FROM v_hmda_applications "
+            "WHERE county_name LIKE :county",
+            {"county": "Orange%"},
+            "scope_predicate_not_allowed",
+        ),
+        (
+            "SELECT COUNT(*) FROM v_hmda_applications "
+            "WHERE activity_year >= 2024",
+            {},
+            "scope_predicate_not_allowed",
+        ),
+    ],
+)
+def test_guardrails_reject_out_of_scope_or_ambiguous_scope_filters(
+    policy, sql, parameters, code
+):
     with pytest.raises(GuardrailError) as error:
         validate(
-            "SELECT COUNT(*) FROM v_hmda_applications "
-            "WHERE derived_ethnicity = :ethnicity",
+            sql,
             policy,
-            {"ethnicity": "Hispanic"},
+            parameters,
         )
-
-    assert error.value.code == "invalid_categorical_value"
+    assert error.value.code == code
 
 
 def test_guardrails_validate_limit_and_offset_as_bounded_integers(policy):
