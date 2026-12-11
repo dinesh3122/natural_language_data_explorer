@@ -65,5 +65,9 @@ and [roadmap](docs/ROADMAP.MD) for implementation details and current plans.
 
 ## Demo and approach
 
-- [Watch the demo recording](submission%20assets/demo.mov)
+<video controls playsinline preload="metadata" width="100%">
+  <source src="./submission%20assets/demo.mov" type="video/quicktime">
+  <a href="./submission%20assets/demo.mov">Download the demo recording</a>
+</video>
+
 - [Read my approach and tradeoffs](submission%20assets/approach.md)
