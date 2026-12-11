@@ -15,6 +15,9 @@ the SQL, and returns the results with a grounded explanation.
 ## Demo
 https://github.com/user-attachments/assets/17f86dc4-6a7d-4dbb-ab12-75b0a41d0ee9
 
+## Architecture 
+<img width="2980" height="1105" alt="image" src="https://github.com/user-attachments/assets/9af4b479-2dc2-4e3a-8141-d40cf129c797" />
+
 ## Run locally
 
 You need Python 3.11 or newer. The default OpenAI provider requires an API key;
