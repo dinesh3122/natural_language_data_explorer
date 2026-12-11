@@ -1,16 +1,17 @@
 # Implementation roadmap
 
-Status: `Phase 7 complete — first live baseline scored`
+Status: `Phase 8 — Model comparison`
 
-Next phase: `Phase 8 — Model comparison`
+The production baseline and model comparison use the frozen Phase 7 evaluation set.
 
 Phase 1, the SQLite data and semantic-schema foundation, is complete. The
-provider-neutral contract and consolidated client for OpenAI `gpt-6.1-sol`
-plus Ollama fallback are complete and tested. SQLGlot guardrails and the
+provider-neutral contract and consolidated client for OpenAI
+`gpt-6.1-terra` plus a configuration-selectable Ollama alternative are
+complete and tested. SQLGlot guardrails and the
 read-only SQLite executor are now implemented and tested.
 The synchronous query service, deterministic answer formatter, and FastAPI
 router are now implemented and tested. The Streamlit UI calls the API.
-Phase 7 has a frozen evaluation set, verified reference answers, a headless harness and a [scored baseline](../evals/results/v1-baseline/report.md).
+Phase 7 has a frozen evaluation set, verified reference answers, a headless harness and a [tracked baseline journal](../evals/results/v1-baseline/cases.jsonl) with its configuration and review.
 
 The roadmap is ordered by dependency. A phase is complete only when its exit criteria are met and the relevant docs are updated. The first application is implemented before evaluation expansion and model optimization, as requested.
 
@@ -41,14 +42,17 @@ Completed:
   and result budget through `ProviderRequest`.
 - Require structured output: query plan, clarification, or refusal.
 - Define provider health and request-bound result contracts.
-- Move reusable application code into `src/hmda_explorer/` and retain the
-  existing `scripts/` commands as thin wrappers.
+- Move reusable application code into `src/hmda_explorer/` and retain stable
+  command entry points under `scripts/`. Most setup commands delegate to the
+  package; the schema exporter and smoke suite keep command-specific logic.
 - Load provider and model selection from local `.env` settings without editing
   the provider contract for model changes.
-- Implement the consolidated provider client for OpenAI `gpt-6.1-sol` with a
-  structured query-plan response.
-- Retain Ollama support in the same client for local fallback and provider
-  comparison.
+- Initially implement the consolidated provider client for OpenAI
+  `gpt-6.1-sol` with a structured query-plan response. D-045 later changed the
+  current OpenAI default to `gpt-6.1-terra`.
+- Retain Ollama support in the same client as a locally hosted alternative
+  selected through configuration; it does not automatically take over after
+  an OpenAI failure.
 - Add malformed-output and unavailable-provider handling at the adapter
   boundary.
 - Apply the shared three-retry generation policy to every provider adapter.
@@ -202,17 +206,35 @@ Status: `Complete — one live pass over 80 questions and ten follow-ups`
 - Build a headless harness that records model/configuration, generated SQL, guardrail decision, execution outcome, answer, latency, and correctness.
 - Establish a baseline and publish failures, not only aggregate scores.
 
-Exit criteria met. The harness runs from the command line and writes a report for each pass. The first baseline scored 61/80 correct first responses and 5/10 correct follow-up answers. The report identifies each failed case and traces seven incomplete answers to a three-row formatter preview.
+Exit criteria met. The harness runs from the command line and writes a report for each pass. The first pass, recorded in commit `afa6fe1`, scored 61/80 correct first responses and 5/10 correct follow-up answers. Seven incomplete answers traced to the three-row formatter preview.
+
+The next live pass used the revised formatter, preflight and planner scope defaults with the same model. It scored 75/80 first responses and 7/10 follow-ups. All seven previously clipped breakdowns reached the user in full. Two answerable roots still lost the origination field during retrieval. The clarification review found three incomplete first responses. Its generated Markdown report is local and ignored by Git.
+
+With the application outcome always available and the revised clarification and button behavior, the same model passed 80/80 first responses and 10/10 follow-ups on the frozen benchmark. The intended button appeared in three of four field-choice cases. The combined loan-to-value exemption case required a typed reply. See the [tracked baseline journal](../evals/results/v1-baseline/cases.jsonl) and review.
 
 ## Phase 8 — Model comparison
 
-Status: `Planned after baseline`
+Status: `Current`
 
+Selected GPT-6.1 Terra as the OpenAI default after the matched model comparison:
+79/80 correct first responses, 10/10 correct follow-ups, and 4.8 s median turn
+latency. The prior Sol baseline scored 80/80 and 10/10 in a different run
+configuration; see decision D-045 for the tradeoff and benchmark evidence.
+
+- Compare Mini with concise-plan guidance and a 1,200-token output cap. The
+  existing one-attempt plan-format repair and the separate one-attempt
+  SQL-guardrail repair can be enabled independently for the pilot; both are
+  disabled by default. Record their effect before adopting either behavior.
 - Compare open-source models on exactly the same cases and schema version.
 - Measure answer correctness, SQL validity, safety/refusal precision, latency, resource use, and operational complexity.
 - Keep tuning and evaluation cases separate to avoid leakage.
 
-Exit criteria: model tradeoffs are documented and a replacement is selected only if it improves the agreed metrics without weakening safety.
+Exit criteria: comparisons use the same frozen cases and document run
+configuration and tradeoffs. A replacement must meet the agreed safety and
+quality floor and provide a meaningful measured benefit on a pre-agreed metric
+such as accuracy, latency, cost, or operating complexity; it need not lead on
+every metric. When configurations differ, document that limitation with the
+result, as in D-045.
 
 ## Phase 9 — Optional fine-tuning and production follow-up
 

@@ -10,13 +10,16 @@ from __future__ import annotations
 import json
 import socket
 import time
+from copy import deepcopy
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
 from ..config import ProviderSettings
 from ..query.prompts import (
+    ANSWER_SYSTEM_INSTRUCTIONS,
+    QUERY_PLAN_SYSTEM_INSTRUCTIONS,
     build_answer_prompt,
     build_query_plan_guardrail_repair_prompt,
     build_query_plan_prompt,
@@ -24,6 +27,7 @@ from ..query.prompts import (
 )
 from ..query.query_plan import (
     QUERY_PLAN_JSON_SCHEMA,
+    QueryPlan,
     parse_query_plan_output,
 )
 from .contract import (
@@ -55,7 +59,13 @@ class ProviderClient(LLMProvider):
             raise ProviderConfigurationError(
                 f"Unsupported provider: {settings.provider!r}"
             )
-        if settings.provider == "openai" and not settings.openai_api_key.strip():
+        self._native_openai = urlsplit(settings.openai_base_url).hostname == "api.openai.com"
+        self._plan_schema = QUERY_PLAN_JSON_SCHEMA
+        if settings.provider == "openai" and not self._native_openai:
+            # XGrammar cannot compile uniqueItems. Completed plans still undergo full local validation.
+            self._plan_schema = deepcopy(QUERY_PLAN_JSON_SCHEMA)
+            del self._plan_schema["properties"]["choices"]["uniqueItems"]
+        if settings.provider == "openai" and self._native_openai and not settings.openai_api_key.strip():
             raise ProviderConfigurationError(
                 "OPENAI_API_KEY is required when HMDA_PROVIDER=openai"
             )
@@ -71,7 +81,8 @@ class ProviderClient(LLMProvider):
     ) -> dict[str, Any]:
         if self.provider_name == "openai":
             base_url = self.settings.openai_base_url
-            headers = {"Authorization": f"Bearer {self.settings.openai_api_key}"}
+            key = self.settings.openai_api_key.strip()
+            headers = {"Authorization": f"Bearer {key}"} if key else {}
             configuration_statuses = frozenset({400, 401, 403, 404})
             provider_label = "OpenAI"
         else:
@@ -82,7 +93,10 @@ class ProviderClient(LLMProvider):
 
         url = f"{base_url.rstrip('/')}{path}"
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
-        request_headers = {"Content-Type": "application/json"}
+        request_headers = {
+            "Content-Type": "application/json",
+            "User-Agent": "hmda-natural-language-data-explorer/0.1.0",
+        }
         request_headers.update(headers)
         request = Request(
             url,
@@ -143,6 +157,18 @@ class ProviderClient(LLMProvider):
                 "reduce the retrieved schema context"
             )
 
+    def _chat_messages(self, prompt: str, instructions: str) -> list[dict[str, str]]:
+        if self._native_openai:
+            return [{"role": "system", "content": prompt}]
+        # Compatible chat templates such as Qwen require a user turn.
+        if prompt.startswith(instructions):
+            return [
+                {"role": "system", "content": instructions},
+                {"role": "user", "content": prompt[len(instructions):].lstrip("\n")},
+            ]
+        # The bounded JSON repair prompt is a standalone request.
+        return [{"role": "user", "content": prompt}]
+
     def _generate_plan_once(
         self, provider_request: ProviderRequest, prompt: str
     ) -> dict[str, Any]:
@@ -153,7 +179,7 @@ class ProviderClient(LLMProvider):
                 "/chat/completions",
                 {
                     "model": self.settings.model,
-                    "messages": [{"role": "system", "content": prompt}],
+                    "messages": self._chat_messages(prompt, QUERY_PLAN_SYSTEM_INSTRUCTIONS),
                     "response_format": {
                         "type": "json_schema",
                         "json_schema": {
@@ -161,7 +187,7 @@ class ProviderClient(LLMProvider):
                             "description": "A read-only SQLite query plan.",
                             # Dynamic parameter keys are validated locally.
                             "strict": False,
-                            "schema": QUERY_PLAN_JSON_SCHEMA,
+                            "schema": self._plan_schema,
                         },
                     },
                     "reasoning_effort": self.settings.reasoning_effort,
@@ -195,7 +221,7 @@ class ProviderClient(LLMProvider):
                 "/chat/completions",
                 {
                     "model": self.settings.model,
-                    "messages": [{"role": "system", "content": prompt}],
+                    "messages": self._chat_messages(prompt, ANSWER_SYSTEM_INSTRUCTIONS),
                     "reasoning_effort": self.settings.reasoning_effort,
                     "max_completion_tokens": self.settings.max_output_tokens,
                     "store": False,
@@ -321,7 +347,7 @@ class ProviderClient(LLMProvider):
     def repair_query_plan(
         self,
         provider_request: ProviderRequest,
-        invalid_plan: Any,
+        invalid_plan: QueryPlan,
         *,
         error_code: str,
         error_message: str,
@@ -380,7 +406,7 @@ class ProviderClient(LLMProvider):
         try:
             if self.provider_name == "openai":
                 self._request_json(
-                    "GET", f"/models/{quote(self.model_name, safe='')}"
+                    "GET", f"/models/{quote(self.model_name, safe='/')}"
                 )
                 message = "OpenAI is reachable and the configured model is available"
             else:

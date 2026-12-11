@@ -242,9 +242,25 @@ def test_guardrails_allow_only_in_scope_year_and_counties(
     validate(sql, policy, parameters)
 
 
+@pytest.mark.parametrize("condition", ["county_name IS NOT NULL", "activity_year IS NULL"])
+def test_scope_columns_allow_direct_null_checks(policy, condition):
+    validate(f"SELECT COUNT(*) FROM v_hmda_applications WHERE {condition}", policy)
+
+
 @pytest.mark.parametrize(
     ("sql", "parameters", "code"),
     [
+        (
+            "SELECT COUNT(*) FROM v_hmda_applications "
+            "WHERE county_name IS NOT NULL AND activity_year = :year",
+            {"year": 2022},
+            "activity_year_out_of_scope",
+        ),
+        (
+            "SELECT COUNT(*) FROM v_hmda_applications WHERE NOT county_name = :county",
+            {"county": "Los Angeles County"},
+            "scope_predicate_not_allowed",
+        ),
         (
             "SELECT COUNT(*) FROM v_hmda_applications "
             "WHERE activity_year = :year",

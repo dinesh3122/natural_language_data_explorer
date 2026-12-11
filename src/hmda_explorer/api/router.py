@@ -27,7 +27,7 @@ from ..query.service import (
     QueryServiceInputError,
     QueryServiceResponse,
 )
-from ..query.schema_retrieval import SchemaRetrievalError, create_schema_retriever
+from ..retrieval import SchemaRetrievalError, create_schema_retriever
 from ..schema import load_schema
 
 

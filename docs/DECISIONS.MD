@@ -73,6 +73,10 @@ interface or the shared `StructuredQueryPlanProvider` base when it returns
 the standard query-plan JSON. Changing models within an existing provider must
 not require a new file or edits to the contract.
 
+Historical implementation note: `providers/factory.py` describes the initial
+layout and no longer exists. D-030 records consolidation into
+`src/hmda_explorer/providers/client.py`.
+
 ## D-011 — Use a shared retry wrapper for provider generation
 
 Status: `Superseded by D-030` · Date: 2026-12-09
@@ -195,7 +199,7 @@ clarification behavior is covered by an Ollama adapter regression test.
 
 ## D-018 — Run deterministic preflight before provider generation
 
-Status: `Accepted for dataset-capability checks; status/range rules superseded by D-037` · Date: 2026-12-09
+Status: `Accepted for dataset-capability checks; status/range rules superseded by D-037 and scope response kind by D-041` · Date: 2026-12-09
 
 Run a narrow, metadata-driven preflight layer before schema retrieval or the
 provider. The layer checks the known dataset scope and unsupported month/date
@@ -210,8 +214,7 @@ provider and SQL validation layers. The full schema remains the source of truth;
 the preflight layer only prevents avoidable model calls for known dataset
 limitations.
 
-Evidence: `src/hmda_explorer/query/preflight.py`,
-`src/hmda_explorer/query/preflight_rules.py`, and the preflight/query-service
+Evidence: `src/hmda_explorer/query/preflight.py` and the preflight/query-service
 tests.
 
 ## D-019 — Retrieve compact schema context while keeping the full catalog authoritative
@@ -247,17 +250,18 @@ logging the full prompt. Phase 7 will compare lexical-only and hybrid retrieval
 on frozen cases before changing the default.
 
 Evidence: historical implementation in
-`src/hmda_explorer/query/schema_retrieval.py`; the current implementation is
+`src/hmda_explorer/retrieval/schema_retriever.py`; the current implementation is
 documented in D-027.
 
 ## D-020 — Use OpenAI `gpt-6.1-sol` as the default provider
 
-Status: `Accepted` · Date: 2026-12-09
+Status: `Superseded by D-045` · Date: 2026-12-09
 
 Use OpenAI's `gpt-6.1-sol` as the default query-generation model, configured
 through `HMDA_PROVIDER=openai`, `HMDA_MODEL=gpt-6.1-sol`, and
 `OPENAI_API_KEY`. Keep the Ollama adapter available through
-`HMDA_PROVIDER=ollama` for local fallback and later model comparisons.
+`HMDA_PROVIDER=ollama` as a locally hosted alternative for comparison. The
+application does not switch providers automatically after a request fails.
 
 The OpenAI adapter uses the Chat Completions structured-output interface and
 passes the same query-plan JSON Schema used by the application contract. The
@@ -274,6 +278,9 @@ key may be committed.
 Evidence: `src/hmda_explorer/providers/openai.py`,
 `src/hmda_explorer/providers/contract.py`, `.env.example`, and the OpenAI
 provider tests.
+
+Historical implementation note: the OpenAI adapter path in this record was
+later consolidated into `src/hmda_explorer/providers/client.py` by D-030.
 
 ## D-021 — Expand the safe analytical-function allowlist
 
@@ -386,6 +393,10 @@ Evidence: `src/hmda_explorer/providers/contract.py`,
 `src/hmda_explorer/providers/ollama.py`,
 `src/hmda_explorer/providers/openai.py`, and the provider tests.
 
+Historical implementation note: the modules listed above describe the
+proposed intermediate layout. D-030 superseded it with the consolidated
+`src/hmda_explorer/providers/client.py` implementation.
+
 ## D-026 — Use bounded session-only conversational context
 
 Status: `Accepted` · Date: 2026-12-10
@@ -454,7 +465,7 @@ dependency and the need to maintain a committed cache. The 16,384-token
 provider context, 1,024-token output, 48,000-character prompt, and 24,000-
 character schema budgets make that tradeoff bounded.
 
-Evidence: `src/hmda_explorer/query/schema_retrieval.py`,
+Evidence: `src/hmda_explorer/retrieval/schema_retriever.py`,
 `src/hmda_explorer/data/embeddings.py`,
 `scripts/generate_hmda_embeddings.py`, `data/hmda_lar_dictionary_2024.json`,
 `data/hmda_column_embeddings.csv`, and the retrieval/schema tests.
@@ -568,13 +579,13 @@ embedding/lexical retrieval on the user's response.
 This keeps embeddings responsible for candidate discovery while making the
 final numeric/status/label choice deterministic and auditable.
 
-Evidence: `src/hmda_explorer/query/schema_retrieval.py`,
+Evidence: `src/hmda_explorer/retrieval/schema_retriever.py`,
 `src/hmda_explorer/query/service.py`, `src/hmda_explorer/api/router.py`,
 `src/hmda_explorer/ui/app.py`, and the retrieval/API/service tests.
 
 ## D-037 — Prefer model interpretation over routine clarification
 
-Status: `Accepted` · Date: 2026-12-10
+Status: `Accepted for interpretation; scope response kind superseded by D-041` · Date: 2026-12-10
 
 Keep deterministic clarification only for dataset capabilities the application
 can establish without interpretation: unsupported years, unsupported counties,
@@ -598,12 +609,12 @@ read-only execution, identifier allowlists, and strict 2024/county scope
 guardrails remain unchanged.
 
 Evidence: `src/hmda_explorer/query/preflight.py`,
-`src/hmda_explorer/query/schema_retrieval.py`, `tests/test_preflight.py`,
+`src/hmda_explorer/retrieval/schema_retriever.py`, `tests/test_preflight.py`,
 `tests/test_schema_retrieval.py`, and the query-service tests.
 
 ## D-038 — Use a 70% provider-confidence gate with structured field choices
 
-Status: `Accepted` · Date: 2026-12-10
+Status: `Accepted for gating; choice and override behavior superseded by D-042` · Date: 2026-12-10
 
 Extend the structured query-plan contract with a provider-reported confidence
 between 0 and 1. A generated `kind="query"` plan must report confidence above
@@ -625,12 +636,12 @@ scope, and evaluation remain authoritative.
 
 Evidence: `src/hmda_explorer/query/query_plan.py`,
 `src/hmda_explorer/query/prompts.py`, `src/hmda_explorer/query/service.py`,
-`src/hmda_explorer/query/schema_retrieval.py`, the provider tests, and the
+`src/hmda_explorer/retrieval/schema_retriever.py`, the provider tests, and the
 query-service/UI tests.
 
 ## D-029 — Use provider-grounded answer synthesis after execution
 
-Status: `Accepted` · Date: 2026-12-10
+Status: `Accepted for synthesis; assumption handling superseded by D-041` · Date: 2026-12-10
 
 Keep deterministic formatting as the factual boundary, then give the same
 configured provider an `AnswerRequest` containing the original user question,
@@ -729,17 +740,74 @@ categorical codes `lien_status` and `hoepa_status` out of retrieval and the
 application view even though their names end in `_status`.
 
 See the [schema catalog](../src/hmda_explorer/schema.py),
-[retrieval implementation](../src/hmda_explorer/query/schema_retrieval.py),
+[retrieval implementation](../src/hmda_explorer/retrieval/schema_retriever.py),
 [embedding cache](../data/hmda_column_embeddings.csv), and
 [cache tests](../tests/test_embeddings.py).
 
 ## D-039 — Score unanswerable questions and resolvable ambiguity separately
 
-Accepted 2026-12-10. The frozen benchmark expects a refusal when the original request exceeds dataset coverage or allowed operations. It expects a targeted clarification when the user can supply a missing interpretation. Count first-turn routing and second-turn completion separately so that a blanket clarification strategy cannot pass the negative cases. Freeze numerical reference answers against the source snapshot and measure coverage using the columns read by the 60 positive references. See the [benchmark scoring guide](../evals/README.md).
+Status: `Accepted` · Date: 2026-12-10
+
+The frozen benchmark expects a refusal when the original request exceeds dataset coverage or allowed operations. It expects a targeted clarification when the user can supply a missing interpretation. Count first-turn routing and second-turn completion separately so that a blanket clarification strategy cannot pass the negative cases. Freeze numerical reference answers against the source snapshot and measure coverage using the columns read by the 60 positive references. See the [benchmark scoring guide](../evals/README.md).
 
 ## D-040 — Score executed results and answer synthesis separately
 
-Accepted 2026-12-10. Run each root question once through the production service with its normal provider retries. Preserve the actual first reply for clarification follow-ups. Record the exact formatter text, model assumptions, returned table and delivered prose. Grade the SQL interpretation, formatter coverage and groundedness of the rewrite separately. A model can correctly summarize the three rows it received while the user asked for every group. The full table earns separate credit in that case. Review supporting counts, rounding and alternative presentations against the frozen references. The reviewed artifacts stay outside the planner. See the [scoring guide](../evals/README.md) and [first report](../evals/results/v1-baseline/report.md).
+Status: `Accepted` · Date: 2026-12-10
+
+Run each root question once through the production service with its normal provider retries. Preserve the actual first reply for clarification follow-ups. Record the exact formatter text, model assumptions, returned table and delivered prose. Grade the SQL interpretation, formatter coverage and groundedness of the rewrite separately. A model can correctly summarize the three rows it received while the user asked for every group. The full table earns separate credit in that case. Review supporting counts, rounding and alternative presentations against the frozen references. The reviewed artifacts stay outside the planner. See the [scoring guide](../evals/README.md) and the tracked baseline journal/config/review under `evals/results/v1-baseline/`.
+
+## D-041 — Supply dataset coverage to planning and complete short tables to synthesis
+
+Status: `Accepted` · Date: 2026-12-10
+
+The first live baseline exposed five preflight routing errors and seven incomplete breakdowns. A known coverage limit now earns a refusal. The planner receives the activity year and counties from the manifest and uses them as defaults when the user leaves scope open. SQL returns data rows, including an empty result when appropriate. A direct null check on a scope column can run because it introduces no year or county value.
+
+The formatter budgets multirow output by text length. Short tables fit in full, while longer tables identify how many returned rows appear in the preview. Only rows support claims about observed values. The answer writer may use planner assumptions to explain a calculation. These choices retain the existing retrieval and synthesis paths. The original report is in commit `afa6fe1`. See the [query lifecycle](ARCHITECTURE.MD#query-lifecycle) and the scoring guide.
+
+## D-042 — Reserve outcome context and carry selected calculations across turns
+
+Status: `Accepted` · Date: 2026-12-10
+
+The preceding run lost the outcome column on two answerable questions and one follow-up. The prompt now reserves space for `action_taken_label` and sends the published text values of label columns. The search documents and full catalog retain their metadata. Packing uses the existing schema budget.
+
+Clarifications request the missing components of the metric and population. For field choices, the planner may offer up to three field and operation pairs. The service checks the fields against the schema it supplied and renders the button labels from the pairs. A choice carries the displayed calculation into the next request as the user's reply. Retrieval combines it with the prior questions and pins the chosen field. This costs a retrieval call on a click and preserves access to the fields needed for earlier filters. A click is subject to the normal confidence and SQL checks.
+
+## D-043 — Validate clarification-choice uniqueness locally for compatible endpoints
+
+Status: `Accepted` · Date: 2026-12-10
+
+For the Modal-hosted OpenAI-compatible endpoint, omit `uniqueItems` from the
+structured-output request because its grammar compiler rejects the keyword
+with HTTP 400. The completed plan still passes the full local application
+schema, which rejects duplicate choices before execution or display. This
+preserves one planner and validation contract across compatible endpoints.
+See the provider adapter and its focused tests.
+
+## D-044 — Keep plan-format repair and SQL-guardrail repair separately bounded
+
+Status: `Superseded by D-048` · Date: 2026-12-10
+
+A malformed plan and a structured plan with rejected SQL fail at different validation stages, so each has its own opt-in setting. `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` allows one correction for invalid planner JSON or plan-schema output. `HMDA_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS=1` allows one correction after SQL guardrail rejection. Both default to zero and allow at most one correction per request. A repaired plan must pass the complete local parser, schema, and SQL-policy checks; SQL rejected before or after repair is never executed. Normal transient transport retries remain separate. This gives the Mini pilot a way to measure whether either extra model call improves accuracy without silently changing the default runtime behavior. D-048 records the current settings and rationale.
+
+The planner prompt requests a concise plan while retaining required filters, groupings, and denominators. The pilot can cap output at 1,200 tokens; the application default remains 1,024. Prompt improvements for ambiguity do not guarantee safer routing, so deterministic checks require a separate decision. See the provider configuration, query service, and prompt implementation in `src/hmda_explorer/config.py`, `src/hmda_explorer/providers/client.py`, `src/hmda_explorer/query/service.py`, and `src/hmda_explorer/query/prompts.py`.
+
+## D-045 — Set GPT-6.1 Terra as the default OpenAI model
+
+Status: `Accepted` · Date: 2026-12-10
+
+The matched OpenAI comparison showed GPT-6.1 Terra scoring 79/80 correct first responses and 10/10 correct scripted follow-ups, with 59/60 query answers judged semantically correct and no unexpected execution on refusal or clarification cases. Its median turn latency was 4.8 seconds and the estimated cost was $0.394–$0.465 per pass. The prior Sol baseline scored 80/80 and 10/10 but came from a different run configuration, so the scores are directional rather than a controlled head-to-head result.
+
+Set `gpt-6.1-terra` as the default model in runtime configuration, the example environment, and the local `.env`. Keep `HMDA_MODEL` configurable and retain the Ollama provider. The matched Terra run's one first-turn miss was Q59, where the model included “both male and female” responses when asked for the published Female label. This selection favors Terra's strong reviewed accuracy and lower measured latency while accepting that known miss and the limits of comparing runs with different configurations.
+
+Evidence: the matched Terra evaluation (79/80 correct first responses, 10/10 correct follow-ups, and 4.8-second median turn latency), recorded locally as `evals/results/openai-gpt-6.1-terra-matched/`; `src/hmda_explorer/config.py`, `.env.example`, and the provider-configuration test. The comparison run is ignored and is not part of the tracked baseline.
+
+## D-046 — Keep generated benchmark reports local except the reviewed baseline
+
+Status: `Accepted` · Date: 2026-12-11
+
+Ignore generated Markdown reports under `evals/results/` by default. Keep the reviewed `v1-baseline/report.md` tracked with its case journal, run configuration, and review. Per-run reports can be rebuilt from their journals and review files; comparison summaries that require manual synthesis remain local.
+
+This keeps the reviewed production baseline together with the evidence needed to audit and reproduce it, while generated model-comparison reports remain local and rebuildable.
 
 ## D-047 — Share companion-column definitions across schema consumers
 
@@ -753,9 +821,26 @@ Evidence: `src/hmda_explorer/schema.py`, `src/hmda_explorer/schema_prompt.py`, a
 
 ## D-048 — Keep planner repairs separately bounded
 
-Accepted 2026-12-11. Malformed planner output and SQL rejected by guardrails fail at different validation stages, so they use separate opt-in settings. `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` permits one correction for invalid JSON or plan-schema output. `HMDA_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS=1` permits one correction after SQL guardrail rejection. Both default to zero. Every repaired plan must pass the complete parser and SQL policy checks; rejected SQL is never executed. Normal transient transport retries remain separate. The Mini pilot may enable either repair and measure its effect without changing default runtime behavior.
+Status: `Accepted` · Date: 2026-12-11
+
+Malformed planner output and SQL rejected by guardrails fail at different validation stages, so they use separate opt-in settings. `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` permits one correction for invalid JSON or plan-schema output. `HMDA_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS=1` permits one correction after SQL guardrail rejection. Both default to zero. Every repaired plan must pass the complete parser and SQL policy checks; rejected SQL is never executed. Normal transient transport retries remain separate. The Mini pilot may enable either repair and measure its effect without changing default runtime behavior.
 
 The planner prompt requests concise output while preserving required filters, groupings, and denominators. The comparison pilot can use a 1,200-token cap; the application default remains 1,024. Prompt improvements may encourage clarification but do not guarantee safer routing.
+
+## D-049 — Ignore generated benchmark runs except the reviewed baseline
+
+Status: `Accepted` · Date: 2026-12-11
+
+Ignore local benchmark run directories under `evals/results/` so journals,
+configuration snapshots, reviews, and generated reports from comparison runs
+do not appear as commit candidates. Keep the reviewed `v1-baseline/` report,
+journal, configuration, and review tracked. This leaves the baseline auditable
+from a clean checkout while keeping unreviewed or machine-specific runs local.
+This extends D-046, which ignored generated Markdown reports but left other
+per-run artifacts visible as untracked files.
+The tradeoff is that comparison output must be retained locally if it is needed
+later; use a new output directory for each live run and explicitly promote a
+reviewed run only when its artifacts should become part of the repository.
 
 ## Recording future decisions
 

@@ -17,7 +17,7 @@ from hmda_explorer.providers.contract import (
     ProviderTimeoutError,
     QueryPlanValidationError,
 )
-from hmda_explorer.query.query_plan import QueryPlan
+from hmda_explorer.query.query_plan import QueryPlan, parse_query_plan_output
 from hmda_explorer.schema import load_schema
 
 
@@ -70,6 +70,16 @@ def test_query_plan_supports_clarification_and_refusal_without_sql():
     )
     assert clarification.sql is None
     assert refusal.sql is None
+
+
+def test_clarification_choice_round_trip_and_invalid_operation():
+    message = QueryPlan(kind="clarification", clarification="Which calculation?", confidence=None,
+                        choices=({"field": "interest_rate_numeric", "operation": "median"},)).to_mapping()
+    plan, _ = parse_query_plan_output(json.dumps(message), provider_name="openai")
+    assert plan.choices == ({"field": "interest_rate_numeric", "operation": "median"},)
+    message["choices"] = [{"field": "interest_rate_numeric", "operation": "unknown"}]
+    with pytest.raises(QueryPlanValidationError):
+        parse_query_plan_output(json.dumps(message), provider_name="openai")
 
 
 @pytest.mark.parametrize("confidence", [-0.01, 1.01, True, "high"])

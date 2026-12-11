@@ -225,6 +225,11 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Generated benchmark reports
-evals/results/**/*.md
+# Generated benchmark runs; keep only the reviewed baseline versioned.
+evals/results/*
+!evals/results/v1-baseline/
+evals/results/v1-baseline/*
+!evals/results/v1-baseline/cases.jsonl
+!evals/results/v1-baseline/config.json
 !evals/results/v1-baseline/report.md
+!evals/results/v1-baseline/review.json

@@ -45,10 +45,10 @@ def test_dotenv_settings_are_loaded_and_process_environment_wins(tmp_path: Path)
     assert settings.max_prompt_chars == 48_000
 
 
-def test_default_settings_use_openai_sol_without_a_dotenv_file(tmp_path: Path):
+def test_default_settings_use_openai_terra_without_a_dotenv_file(tmp_path: Path):
     settings = load_provider_settings(environment={}, dotenv_path=tmp_path / ".env")
     assert settings.provider == "openai"
-    assert settings.model == DEFAULT_MODEL == "gpt-6.1-sol"
+    assert settings.model == DEFAULT_MODEL == "gpt-6.1-terra"
 
 
 def test_invalid_provider_settings_are_rejected():
@@ -71,7 +71,7 @@ def test_client_selects_openai_with_configured_api_key():
     )
 
     assert isinstance(provider, OpenAIClient)
-    assert provider.model_name == "gpt-6.1-sol"
+    assert provider.model_name == "gpt-6.1-terra"
 
 
 def test_client_rejects_unknown_provider():

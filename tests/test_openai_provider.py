@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from io import BytesIO
 
 import pytest
 
@@ -13,6 +14,7 @@ from hmda_explorer.providers.contract import (
     QueryPlanValidationError,
 )
 from hmda_explorer.providers.client import OpenAIClient, OpenAIProvider
+from hmda_explorer.query.query_plan import validate_query_plan_json
 from hmda_explorer.schema import load_schema
 
 
@@ -181,6 +183,34 @@ def test_openai_can_make_one_bounded_repair_attempt(monkeypatch):
 def test_openai_requires_api_key():
     with pytest.raises(ProviderConfigurationError, match="OPENAI_API_KEY"):
         OpenAIProvider(ProviderSettings(provider="openai"))
+
+
+def test_compatible_endpoint_keeps_model_namespace_and_splits_chat_roles(monkeypatch):
+    instance = OpenAIClient(ProviderSettings(
+        provider="openai", model="qwen/test-model", openai_base_url="https://example.test/v1",
+    ))
+    calls = []
+
+    def reply(req, timeout):
+        assert not req.has_header("Authorization")
+        calls.append(req)
+        content = plan_json() if len(calls) == 2 else "A grounded answer."
+        return BytesIO(json.dumps({"choices": [{"message": {"content": content}}]}).encode())
+
+    monkeypatch.setattr("hmda_explorer.providers.client.urlopen", reply)
+    assert instance.health().available
+    assert calls[0].full_url.endswith("/models/qwen/test-model")
+    assert instance.generate(request()).plan.kind == "query"
+    assert instance.generate_answer(answer_request()).answer == "A grounded answer."
+    choices_schema = json.loads(calls[1].data)["response_format"]["json_schema"]["schema"]["properties"]["choices"]
+    assert "uniqueItems" not in choices_schema
+    duplicate = {"field": "county_name", "operation": "count"}
+    with pytest.raises(QueryPlanValidationError, match="non-unique"):
+        validate_query_plan_json({**json.loads(plan_json("clarification")), "choices": [duplicate, duplicate]})
+    for call, question in zip(calls[1:], [request().question, answer_request().question]):
+        messages = json.loads(call.data)["messages"]
+        assert [m["role"] for m in messages] == ["system", "user"]
+        assert question in messages[1]["content"]
 
 
 def test_openai_closes_response_when_request_times_out(monkeypatch):

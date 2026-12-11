@@ -1,9 +1,8 @@
 """Stable provider request, result, error, and interface contracts.
 
-Provider implementation details live in `client.py`. Query-plan validation and
-prompt construction live with the rest of the query pipeline under `query/`.
-`providers/contract.py` and `providers/client.py` are the only provider modules
-that need to be maintained.
+Provider implementation details live in `client.py` and provider-specific
+adapters under `providers/`. Query-plan validation and prompt construction live
+with the rest of the query pipeline under `query/`.
 """
 
 from __future__ import annotations
@@ -83,6 +82,8 @@ class ProviderRequest:
     dialect: str = "sqlite"
     response_format: str = "query_plan_v1"
     max_result_rows: int = 100
+    dataset_scope: str = ""
+    selected_field: str | None = None
 
     def __post_init__(self) -> None:
         _require_text(self.request_id, "request_id")
@@ -124,14 +125,19 @@ class ProviderRequest:
         max_result_rows: int = 100,
         schema: Sequence[Mapping[str, Any]] | None = None,
         conversation: Sequence[ConversationMessage] = (),
+        selected_field: str | None = None,
     ) -> "ProviderRequest":
+        scope = catalog.manifest["scope"]
+        counties = ", ".join(county["name"] for county in scope["counties"])
         return cls(
             request_id=request_id,
             question=question,
             schema=tuple(catalog.prompt_schema() if schema is None else schema),
             conversation=tuple(conversation),
+            selected_field=selected_field,
             schema_version=str(catalog.manifest["manifest_version"]),
             max_result_rows=max_result_rows,
+            dataset_scope=f"Activity year {scope['activity_year']}. Covered counties: {counties}.",
         )
 
 

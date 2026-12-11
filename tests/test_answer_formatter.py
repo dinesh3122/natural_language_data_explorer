@@ -49,3 +49,19 @@ def test_answer_formatter_handles_empty_and_truncated_results():
     assert "The query returned 1 row:" in answer
     assert "Additional rows were omitted" in answer
     assert "Counts use one row per application" not in answer
+
+
+def test_breakdown_covers_all_groups_in_returned_order():
+    rows = [(label, n) for n, label in enumerate(["Z", "Y", "W", "A"])]
+    answer = AnswerFormatter().format(result(["group", "loans"], rows))
+    assert answer.splitlines()[1:] == [f"group={label}, loans={n}" for label, n in rows]
+    assert "Preview" not in answer
+
+
+def test_preview_counts_only_whole_rows_and_distinguishes_executor_truncation():
+    groups = result(["group"], [["A"], ["B"], ["C"]], truncated=True)
+    answer = AnswerFormatter(max_row_text_chars=len("group=A\ngroup=B")).format(groups)
+    assert "Preview shows 2 of 3 returned rows" in answer
+    assert "group=A\ngroup=B" in answer and "group=C" not in answer
+    assert "Additional rows were omitted by the result limit." in answer
+    assert "Preview shows 0 of 3" in AnswerFormatter(max_row_text_chars=1).format(groups)

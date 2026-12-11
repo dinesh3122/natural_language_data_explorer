@@ -30,15 +30,23 @@ The first command replays all 70 reference queries in read-only mode and checks 
 - Report a three-way confusion matrix, each kind's success rate, and the number of confident wrong answers. Track first-turn confidence and whether the user selected a field when testing the 70% gate. Model confidence measures the planner's own estimate. Its calibration requires comparison with observed correctness.
 - Inspect semantics on high-risk cases even when row values match. In Q26, exempt discount points and exempt lender credits happen to have identical county counts on this snapshot. A query that measures one field twice earns a numerical match but fails the requested two-field interpretation.
 
-## Weaknesses reproduced before model generation
+## Checks before model generation
 
-On the current local build, preflight misroutes five cases. Q05 asks “May I see how many applications requested preapproval?” and the month rule catches “May.” Q54 asks about costs above $2023 and the year rule catches “2023.” Both have verifiable answers. R01, R02 and R04 correctly identify a coverage limit but return a clarification where the benchmark requires a refusal.
+In the tracked baseline, Q05 and Q54 proceeded to correct answers, while R01,
+R02, and R04 received scope refusals. Run
+`python3 evals/inspect_failures.py` to recheck their deterministic preflight and
+lexical-retrieval behavior offline; this does not rerun provider generation.
 
-With the lexical fallback and its default prompt budget, seven of the 60 positive questions lose at least one reference field before generation. For example, Q47 loses the fifth primary applicant ethnicity slot even though the question explicitly asks about all five. Three of the four scripted field selections also fall outside the three suggested buttons (C01, C02, C04). An absent button measures how easily a user can resolve a particular interpretation. The initial ambiguous wording can have several reasonable choices.
+With lexical retrieval alone, Q59 omits the applicant age endpoints. Of the four scripted field-choice cases, C04's intended field falls outside the lexical prompt. The simulated selection path retains all required follow-up fields for those four cases. The live run separately measures which buttons the planner offers.
 
-The button follow-up exposes a second failure mode in C04. Even when the user selects the intended origination-charges field, the rebuilt prompt schema omits `action_taken_label`, which the original “originated loans” filter needs. Score whether the follow-up retains that filter as well as whether it uses the selected measure.
+The reviewed Sol production baseline scored 80/80 first responses and 10/10
+follow-ups. Its report, case journal, run configuration, and review remain
+tracked under `results/v1-baseline/`. All other generated run directories under
+`results/` are ignored by Git; their reports can be rebuilt locally with
+`evals/report.py` from each run's journal and review.
 
-The [first end-to-end baseline](results/v1-baseline/report.md) records the corresponding live results.
+The matched Terra comparison scored 79/80 first responses and 10/10 follow-ups,
+leading to the Terra default decision recorded in [DECISIONS.MD](../docs/DECISIONS.MD#d-045--set-gpt-61-terra-as-the-default-openai-model). The local comparison run is named `openai-gpt-6.1-terra-matched`; its generated output is ignored and is not part of the tracked baseline.
 
 ## Run a live baseline
 
@@ -48,7 +56,7 @@ From the repository root, bootstrap the database and configure the provider and 
 python3 evals/baseline.py --output evals/results/my-run
 ```
 
-The default uses three concurrent sessions. Change `--workers` to control concurrency. Each completed case is immediately saved in `cases.jsonl`. An interrupted run retains completed cases and cannot produce a full report. Model generation and embedding requests are billable according to your provider terms. A button follow-up reuses the original question and prior history, exactly as in Streamlit. A free-text reply includes the displayed clarification in the conversation. The evaluator sends a second turn only after an actual clarification on a scripted case.
+The default uses three concurrent sessions. Change `--workers` to control concurrency. Each completed case is immediately saved in `cases.jsonl`. An interrupted run retains completed cases and cannot produce a full report. Model generation and embedding requests are billable according to your provider terms. Both button and free-text follow-ups carry the displayed clarification and original question in history. A button click submits its visible label and field ID, as in Streamlit. When the same field is offered with different calculations, the evaluator chooses the operation in the frozen script. It can also select a field-only option or use the scripted free text when no compatible button exists. The evaluator sends a second turn only after an actual clarification on a scripted case.
 
 ## Review the results offline
 

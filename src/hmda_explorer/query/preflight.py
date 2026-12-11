@@ -6,27 +6,50 @@ import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from .preflight_rules import (
-    MONTH_PATTERN,
-    OUT_OF_SCOPE_COUNTY_ALIASES,
-    YEAR_PATTERN,
+MONTH_PATTERN = re.compile(
+    r"\b(?:january|february|march|april|june|july|august|september|"
+    r"october|november|december|monthly|month|quarter|quarterly|date|dated)\b"
+    r"|\b(?:in|during|for|from|through|until|since|before|after|of|by|about|between)\s+may\b"
+    r"|\bmay\s+(?:\d{1,4}\b|applications?\b|originations?\b|denials?\b)"
+    r"|^may[?!.]?$",
+    re.IGNORECASE,
+)
+# A four-digit amount or identifier can have the same digits as an activity year.
+QUANTITY_PATTERN = re.compile(
+    r"(?:\$\s*|\busd\s+)\d[\d,.]*"
+    r"|\b\d[\d,.]*\s*(?:usd|dollars?|months?|percent|basis points)\b",
+    re.IGNORECASE,
+)
+YEAR_PATTERN = re.compile(r"\b(?:19|20)\d{2}\b")
+YEAR_PERIOD_PATTERN = re.compile(
+    rf"(?:^|\b(?:in|for|during|since|before|after|from|through|until|between|compare|years?)\s+)"
+    rf"{YEAR_PATTERN.pattern}(?:\s*(?:[-–—/,]|and|or|to|through|vs\.?|versus|with)\s*{YEAR_PATTERN.pattern})*"
+    rf"|{YEAR_PATTERN.pattern}(?=\s+(?:hmda|data|calendar year|activity year)\b)",
+    re.IGNORECASE,
+)
+
+OUT_OF_SCOPE_COUNTY_ALIASES: tuple[str, ...] = (
+    "orange county",
+    "san diego county",
+    "ventura county",
+    "riverside county",
+    "san bernardino county",
 )
 
 
-PreflightDecision = Literal["proceed", "clarification", "refusal"]
+PreflightDecision = Literal["proceed", "refusal"]
 
 
 @dataclass(frozen=True)
 class PreflightIssue:
     code: str
     message: str
-    candidates: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class PreflightResult:
     decision: PreflightDecision
-    clarification: str | None = None
+    refusal_reason: str | None = None
     issues: tuple[PreflightIssue, ...] = ()
 
     @property
@@ -59,8 +82,8 @@ class PreflightChecker:
         if not issues:
             return PreflightResult(decision="proceed")
         return PreflightResult(
-            decision="clarification",
-            clarification=self._clarification(issues),
+            decision="refusal",
+            refusal_reason=" ".join(issue.message for issue in issues),
             issues=tuple(issues),
         )
 
@@ -77,7 +100,12 @@ class PreflightChecker:
             issues.append(issue)
 
     def _activity_year_issue(self, question: str) -> PreflightIssue | None:
-        years = {int(value) for value in YEAR_PATTERN.findall(question)}
+        text = QUANTITY_PATTERN.sub(" ", question)
+        years = {
+            int(value)
+            for period in YEAR_PERIOD_PATTERN.finditer(text)
+            for value in YEAR_PATTERN.findall(period.group())
+        }
         unsupported = sorted(year for year in years if year != self.activity_year)
         if not unsupported:
             return None
@@ -95,8 +123,7 @@ class PreflightChecker:
                 available = tuple(self.counties.values())
                 return PreflightIssue(
                     code="unsupported_county",
-                    message="The dataset only covers Los Angeles and Santa Barbara counties.",
-                    candidates=available,
+                    message=f"The dataset only covers {' and '.join(available)}.",
                 )
         return None
 
@@ -106,20 +133,7 @@ class PreflightChecker:
         return PreflightIssue(
             code="unsupported_time_granularity",
             message=(
-                "The dataset contains annual 2024 records but does not include "
+                f"The dataset contains annual {self.activity_year} records but does not include "
                 "an application month or date."
             ),
         )
-
-    def _clarification(self, issues: list[PreflightIssue]) -> str:
-        parts: list[str] = []
-        for issue in issues:
-            if issue.code == "unsupported_time_granularity":
-                parts.append(issue.message + " It cannot distinguish August or other months.")
-            elif issue.code == "unsupported_activity_year":
-                parts.append(issue.message + f" Please ask about {self.activity_year}.")
-            elif issue.code == "unsupported_county":
-                parts.append(issue.message + " Please ask about one of those counties.")
-            else:
-                parts.append(issue.message)
-        return " ".join(parts)

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
+from hmda_explorer.providers.contract import MAX_CONVERSATION_MESSAGE_CHARS
+
 
 def build_conversation_context(
     messages: Sequence[Mapping[str, Any]],
@@ -39,7 +41,10 @@ def build_conversation_context(
                 and isinstance(answer, str)
                 and answer.strip()
             ):
-                exchanges.append((pending_user, answer.strip()))
+                history_answer = answer.strip()
+                if len(history_answer) > MAX_CONVERSATION_MESSAGE_CHARS:
+                    history_answer = history_answer[: MAX_CONVERSATION_MESSAGE_CHARS - 1] + "…"
+                exchanges.append((pending_user, history_answer))
         pending_user = None
 
     recent = exchanges[-max_exchanges:]

@@ -12,10 +12,10 @@ from .executor import ExecutionResult
 class AnswerFormatter:
     """Summarize verified result data without asking a model to interpret it."""
 
-    def __init__(self, *, preview_rows: int = 3, max_value_length: int = 120):
-        if preview_rows <= 0 or max_value_length <= 0:
+    def __init__(self, *, max_row_text_chars: int = 4_000, max_value_length: int = 120):
+        if max_row_text_chars <= 0 or max_value_length <= 0:
             raise ValueError("Answer formatting limits must be positive")
-        self.preview_rows = preview_rows
+        self.max_row_text_chars = max_row_text_chars
         self.max_value_length = max_value_length
 
     def format(
@@ -31,13 +31,18 @@ class AnswerFormatter:
         elif len(result.rows) == 1:
             answer = self._format_single_row(result.columns, result.rows[0])
         else:
-            row_word = "row" if result.returned_row_count == 1 else "rows"
-            answer = f"The query returned {result.returned_row_count} {row_word}."
-            preview = [
-                self._format_row(result.columns, row)
-                for row in result.rows[: self.preview_rows]
-            ]
-            answer += " Preview: " + "; ".join(preview) + "."
+            rendered_rows = []
+            remaining = self.max_row_text_chars
+            for row in result.rows:
+                line = self._format_row(result.columns, row)
+                if len(line) > remaining:
+                    break
+                rendered_rows.append(line)
+                remaining -= len(line) + 1  # newline between rows
+            answer = f"The query returned {result.returned_row_count} rows."
+            if len(rendered_rows) < len(result.rows):
+                answer += f" Preview shows {len(rendered_rows)} of {result.returned_row_count} returned rows."
+            answer = "\n".join([answer, *rendered_rows])
 
         if result.truncated:
             answer += " Additional rows were omitted by the result limit."

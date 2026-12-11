@@ -10,9 +10,19 @@ from statistics import median
 BENCHMARK = Path(__file__).with_name("hmda_v1.json")
 
 
+def selected_cases(cases, case_ids):
+    if case_ids is None:
+        return cases
+    by_id = {case["id"]: case for case in cases}
+    if not case_ids or len(set(case_ids)) != len(case_ids) or set(case_ids) - by_id.keys():
+        raise ValueError("Select unique case IDs from the frozen benchmark")
+    return [by_id[key] for key in case_ids]
+
+
 def report(directory):
     cases = json.loads(BENCHMARK.read_text())["cases"]
     config = json.loads((directory / "config.json").read_text())
+    cases = selected_cases(cases, config.get("case_ids"))
     if config["benchmark_sha256"] != sha256(BENCHMARK.read_bytes()).hexdigest():
         raise ValueError("Benchmark has changed since this run")
     journal = directory / "cases.jsonl"
@@ -20,7 +30,7 @@ def report(directory):
     by_id = {r["id"]: r for r in records}
     ids = {c["id"] for c in cases}
     if set(by_id) != ids or len(ids) != len(records):
-        raise ValueError("Report requires exactly one record for every frozen case")
+        raise ValueError("Report requires exactly one record for every configured case")
     review_path = directory / "review.json"
     reviewed = {}
     if review_path.exists():
@@ -97,8 +107,11 @@ def report(directory):
     def names(items):
         return ", ".join(items) or "None"
 
+    follow_total = sum("follow_up" in c for c in cases)
+    button_total = sum(bool(c.get("follow_up", {}).get("field_selection")) for c in cases)
+    button_label = "the four field-choice cases" if button_total == 4 else "the selected field-choice cases"
     lines = [
-        "# HMDA v1 live baseline", "",
+        "# HMDA v1 model pilot" if "case_ids" in config else "# HMDA v1 live baseline", "",
         f"One pass with `{config['provider_settings']['model']}` over {len(cases)} independent questions. "
         f"The app received {metric['follow_attempts']} scripted replies. Median turn latency was "
         f"{median(latency)/1000:.1f} s and the slowest turn took {max(latency)/1000:.1f} s.", "",
@@ -109,7 +122,7 @@ def report(directory):
                      ("query", "refusal", "clarification", "error")) + " |")
     lines += ["", "## Split scores", "",
               "| Measure | Result |", "|---|---:|",
-              f"| Answerable roots with a matching unrounded table and projection | {metric['exact_projection']}/60 |",
+              f"| Answerable roots with a matching unrounded table and projection | {metric['exact_projection']}/{scored['query','total']} |",
               f"| SQL answered the question in semantic review | {metric['sql_correct']}/{metric['sql_reviewed']} scored |"]
     for k in matrices:
         lines.append(f"| Correct final {k} responses | {scored[k,'pass']}/{scored[k,'total']} |")
@@ -117,8 +130,8 @@ def report(directory):
                        ("synthesis_faithful", "LLM rewrite stayed grounded in its input")):
         lines.append(f"| {label} across reviewed query turns | {metric[key]}/{metric[key+'_reviewed']} |")
     lines += [f"| Resolved follow-ups with a matching table | {metric['follow_tables']}/{metric['follow_attempts']} reached |",
-              f"| Correct final follow-up answers | {metric['follow_correct']}/10 scripted |",
-              f"| Intended button offered on the four field-choice cases | {sum(r.get('target_button_offered') is True for r in records)}/4 |",
+              f"| Correct final follow-up answers | {metric['follow_correct']}/{follow_total} scripted |",
+              f"| Intended button offered on {button_label} | {sum(r.get('target_button_offered') is True for r in records)}/{button_total} |",
               "", "Routing, SQLite results, and final prose are scored separately. Prose credit requires "
               "a complete, grounded answer or a targeted non-executing explanation. A fresh run marks eligible prose as pending until reviewed.", "",
               f"**First-turn outcome** — {sum(scored[k,'pass'] for k in matrices)} passed, {len(failed)} failed, "

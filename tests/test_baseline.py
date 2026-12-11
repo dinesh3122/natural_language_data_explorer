@@ -1,11 +1,12 @@
 from types import SimpleNamespace
+import json
 from pathlib import Path
 from shutil import copytree
 
 import pytest
 
 from evals.baseline import follow_up_input, compare_table, record_turn
-from evals.report import report
+from evals.report import report, selected_cases
 from hmda_explorer.query.executor import ExecutionResult
 from hmda_explorer.query.service import QueryService
 from hmda_explorer.query.query_plan import QueryPlan
@@ -25,13 +26,15 @@ def test_table_scoring_preserves_order_duplicates_and_null():
 
 
 def test_follow_up_only_uses_offered_button():
-    case = {"question": "Average costs?", "follow_up": {"field_selection": "cost", "user_reply": "Use cost"}}
+    case = {"id": "C04", "question": "Average costs?", "follow_up": {"field_selection": "cost", "user_reply": "Use cost"}}
     root = {"kind": "clarification", "answer": "Which cost?", "options": []}
     question, history, field = follow_up_input(case, root)
     assert (question, field) == ("Use cost", None)
     assert [m.content for m in history] == ["Average costs?", "Which cost?"]
-    root["options"] = [{"id": "cost"}]
-    assert follow_up_input(case, root) == ("Average costs?", (), "cost")
+    root["options"] = [{"id": "cost", "label": "Median cost", "operation": "median"}]
+    assert follow_up_input(case, root) == ("Use cost", history, None)
+    root["options"].append({"id": "cost", "label": "Mean cost", "operation": "mean"})
+    assert follow_up_input(case, root) == ("Mean cost", history, "cost")
     root["kind"] = "query"
     assert follow_up_input(case, root) is None
 
@@ -74,3 +77,21 @@ def test_published_report_rebuilds_offline_and_rejects_stale_review(tmp_path):
     journal.write_text(" " + journal.read_text())
     with pytest.raises(ValueError, match="different run"):
         report(directory)
+
+
+def test_pilot_uses_selected_case_denominators_and_rejects_incomplete_journal(tmp_path):
+    base = Path(__file__).resolve().parents[1] / "evals/results/v1-baseline"
+    config = json.loads((base / "config.json").read_text())
+    config["case_ids"] = ["Q04", "C06"]
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    records = [json.loads(line) for line in (base / "cases.jsonl").read_text().splitlines()]
+    journal = tmp_path / "cases.jsonl"
+    journal.write_text("\n".join(json.dumps(r) for r in selected_cases(records, config["case_ids"])))
+    report(tmp_path)
+    result = (tmp_path / "report.md").read_text()
+    assert "2 independent questions" in result
+    assert "matching unrounded table and projection | 1/1" in result
+    assert "/1 scripted" in result
+    journal.write_text(journal.read_text().splitlines()[0])
+    with pytest.raises(ValueError, match="every configured case"):
+        report(tmp_path)

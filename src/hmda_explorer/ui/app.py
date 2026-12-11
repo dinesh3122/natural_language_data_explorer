@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from typing import Any
 
 import streamlit as st
 
@@ -36,30 +37,28 @@ def _show_sidebar(client: HMDAApiClient) -> None:
             st.rerun()
 
 
-def _submit_field_selection(
-    client: HMDAApiClient,
-    *,
-    original_question: str,
-    option: dict[str, str],
-    prior_messages: list[dict],
-) -> None:
-    """Resume a clarification using the option's stable schema-field ID."""
-    st.session_state.messages.append(
-        {"role": "user", "content": f"Use {option['label']}"}
-    )
-    try:
-        response = client.query(
-            original_question,
-            field_selection=option["id"],
-            conversation=build_conversation_context(prior_messages),
+def _render_assistant_response(response: dict[str, Any], message_index: int) -> None:
+    render_response(st, response)
+    options = response.get("options") or []
+    if (
+        message_index != len(st.session_state.messages) - 1
+        or response.get("kind") != "clarification"
+        or not options
+    ):
+        return
+    st.caption("Choose an interpretation to continue:")
+    for index, option in enumerate(options):
+        if not isinstance(option, dict) or not option.get("id"):
+            continue
+        label = str(option.get("label", option["id"]))
+        st.button(
+            label,
+            key=f"field-option-{message_index}-{index}",
+            help=str(option.get("description", "")),
+            use_container_width=True,
+            on_click=st.session_state.update,
+            kwargs={"selected_choice": (label, str(option["id"]))},
         )
-    except APIClientError as error:
-        st.session_state.messages.append({"role": "assistant", "error": error})
-    else:
-        st.session_state.messages.append(
-            {"role": "assistant", "response": response}
-        )
-    st.rerun()
 
 
 def main() -> None:
@@ -78,6 +77,15 @@ def main() -> None:
     client = _client()
     _show_sidebar(client)
 
+    question = st.chat_input("Ask about the HMDA applications...")
+    field_selection = None
+    selected_choice = st.session_state.pop("selected_choice", None)
+    if selected_choice is not None:
+        question, field_selection = selected_choice
+    if question:
+        conversation = build_conversation_context(st.session_state.messages)
+        st.session_state.messages.append({"role": "user", "content": question})
+
     for message_index, message in enumerate(st.session_state.messages):
         with st.chat_message(message["role"]):
             if message["role"] == "user":
@@ -85,58 +93,17 @@ def main() -> None:
             elif "error" in message:
                 render_error(st, message["error"])
             else:
-                response = message["response"]
-                render_response(st, response)
-                options = response.get("options") or []
-                if (
-                    response.get("kind") == "clarification"
-                    and options
-                    and message_index == len(st.session_state.messages) - 1
-                    and message_index > 0
-                    and st.session_state.messages[message_index - 1].get("role")
-                    == "user"
-                ):
-                    st.caption("Choose an interpretation to continue:")
-                    original_question = st.session_state.messages[
-                        message_index - 1
-                    ]["content"]
-                    prior_messages = st.session_state.messages[: message_index - 1]
-                    for option in options:
-                        if not isinstance(option, dict):
-                            continue
-                        label = str(option.get("label", option.get("id", "")))
-                        option_id = str(option.get("id", ""))
-                        if not option_id:
-                            continue
-                        if st.button(
-                            label,
-                            key=f"field-option-{message_index}-{option_id}",
-                            help=str(option.get("description", "")),
-                            use_container_width=True,
-                        ):
-                            _submit_field_selection(
-                                client,
-                                original_question=original_question,
-                                option={
-                                    "id": option_id,
-                                    "label": label,
-                                },
-                                prior_messages=prior_messages,
-                            )
+                _render_assistant_response(message["response"], message_index)
 
-    question = st.chat_input("Ask about the HMDA applications...")
     if not question:
         return
-
-    conversation = build_conversation_context(st.session_state.messages)
-    st.session_state.messages.append({"role": "user", "content": question})
-    with st.chat_message("user"):
-        st.markdown(question)
 
     with st.chat_message("assistant"):
         with st.spinner("Querying the HMDA data..."):
             try:
-                response = client.query(question, conversation=conversation)
+                response = client.query(
+                    question, conversation=conversation, field_selection=field_selection
+                )
             except APIClientError as error:
                 st.session_state.messages.append({"role": "assistant", "error": error})
                 render_error(st, error)
@@ -144,7 +111,7 @@ def main() -> None:
                 st.session_state.messages.append(
                     {"role": "assistant", "response": response}
                 )
-                render_response(st, response)
+                _render_assistant_response(response, len(st.session_state.messages) - 1)
 
 
 if __name__ == "__main__":

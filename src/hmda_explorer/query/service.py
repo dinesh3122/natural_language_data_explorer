@@ -18,7 +18,7 @@ from ..providers.contract import (
     ProviderHealth,
     ProviderRequest,
 )
-from .query_plan import QueryKind, Scalar
+from .query_plan import QueryKind, QueryPlan, Scalar
 from .answer_formatter import AnswerFormatter
 from .executor import ExecutionResult, ReadOnlyExecutor
 from .guardrails import (
@@ -29,7 +29,7 @@ from .guardrails import (
     validate_question,
 )
 from .preflight import PreflightChecker
-from .schema_retrieval import (
+from ..retrieval import (
     SchemaRetriever,
     create_schema_retriever,
 )
@@ -117,33 +117,27 @@ class QueryService:
         request_id = self._request_id(request_id)
         conversation = self._validate_conversation(conversation)
         preflight = self.preflight_checker.check(question)
-        if preflight.decision == "clarification":
+        if preflight.decision == "refusal":
             return QueryServiceResponse(
                 request_id=request_id,
                 question=question,
-                kind="clarification",
-                answer=preflight.clarification,
-                clarification=preflight.clarification,
+                kind="refusal",
+                answer=preflight.refusal_reason,
+                refusal_reason=preflight.refusal_reason,
             )
-        retrieved_schema = None
-        retrieval = None
         if field_selection is not None:
             field_selection = self._validate_field_selection(field_selection)
-            if self.schema_retriever is not None:
-                retrieved_schema = self.schema_retriever.schema_for_fields(
-                    (field_selection,)
-                )
-            else:
-                retrieved_schema = tuple(
-                    field
-                    for field in self.catalog.prompt_schema()
-                    if field.get("name") == field_selection
-                )
-        elif self.schema_retriever is not None:
+        retrieval = None
+        retrieved_schema = None
+        if self.schema_retriever is not None:
             retrieval = self.schema_retriever.retrieve(
                 self._retrieval_question(question, conversation)
             )
-        if retrieval is not None and retrieval.decision == "clarification":
+            retrieved_schema = retrieval.schema
+            if field_selection is not None:
+                names = tuple(dict.fromkeys((field_selection, *retrieval.selected_fields)))
+                retrieved_schema = self.schema_retriever.schema_for_fields(names)
+        if field_selection is None and retrieval is not None and retrieval.decision == "clarification":
             return QueryServiceResponse(
                 request_id=request_id,
                 question=question,
@@ -164,84 +158,97 @@ class QueryService:
             question=question,
             catalog=self.catalog,
             max_result_rows=self.max_result_rows,
-            schema=(
-                retrieved_schema
-                if retrieved_schema is not None
-                else None if retrieval is None else retrieval.schema
-            ),
+            schema=retrieved_schema,
             conversation=conversation,
+            selected_field=field_selection,
         )
         provider_result = self.provider.generate(provider_request)
-        for repair_attempt in range(2):
+        guardrail_repair_attempted = False
+        while True:
             plan = provider_result.plan
-            if plan.kind == "clarification":
-                options = self._retrieval_options(retrieval)
-                return QueryServiceResponse(
-                    request_id=request_id,
-                    question=question,
-                    kind=plan.kind,
-                    answer=plan.clarification,
-                    assumptions=plan.assumptions,
-                    clarification=plan.clarification,
-                    clarification_options=options,
-                )
-            if plan.kind == "refusal":
-                return QueryServiceResponse(
-                    request_id=request_id,
-                    question=question,
-                    kind=plan.kind,
-                    answer=plan.refusal_reason,
-                    assumptions=plan.assumptions,
-                    refusal_reason=plan.refusal_reason,
-                )
-            if (
-                field_selection is None
-                and plan.confidence is not None
-                and plan.confidence <= MIN_QUERY_CONFIDENCE
-            ):
-                options = self._retrieval_options(retrieval)
-                clarification = (
-                    "I am not more than 70% confident about the HMDA field or "
-                    "interpretation for this question."
-                )
-                if options:
-                    clarification += " Choose the closest interpretation below."
-                else:
-                    clarification += " Please name the field or interpretation you want."
-                return QueryServiceResponse(
-                    request_id=request_id,
-                    question=question,
-                    kind="clarification",
-                    answer=clarification,
-                    assumptions=plan.assumptions,
-                    clarification=clarification,
-                    clarification_options=options,
-                )
+            plan_response = self._non_query_plan_response(
+                request_id=request_id,
+                question=question,
+                plan=plan,
+                provider_request=provider_request,
+                retrieval=retrieval,
+            )
+            if plan_response is not None:
+                return plan_response
 
             try:
                 validated = validate_query_plan(plan, self.guardrail_policy)
                 break
             except GuardrailError as error:
-                if repair_attempt:
-                    raise GuardrailError(
-                        error.code, error.message, sql=plan.sql
-                    ) from error
-                provider_result = self.provider.repair_query_plan(
+                if guardrail_repair_attempted:
+                    raise GuardrailError(error.code, error.message, sql=plan.sql) from error
+                repaired_result = self.provider.repair_query_plan(
                     provider_request,
                     plan,
                     error_code=error.code,
                     error_message=error.message,
                 )
-                if provider_result is None:
-                    raise GuardrailError(
-                        error.code, error.message, sql=plan.sql
-                    ) from error
+                if repaired_result is None:
+                    raise GuardrailError(error.code, error.message, sql=plan.sql) from error
+                provider_result = repaired_result
+                guardrail_repair_attempted = True
+
         execution = self.executor.execute(validated)
         return self._query_response(
             request_id=request_id,
             question=question,
             plan=plan,
             execution=execution,
+        )
+
+    def _non_query_plan_response(
+        self,
+        *,
+        request_id: str,
+        question: str,
+        plan: QueryPlan,
+        provider_request: ProviderRequest,
+        retrieval,
+    ) -> QueryServiceResponse | None:
+        if plan.kind == "clarification":
+            return QueryServiceResponse(
+                request_id=request_id,
+                question=question,
+                kind=plan.kind,
+                answer=plan.clarification,
+                assumptions=plan.assumptions,
+                clarification=plan.clarification,
+                clarification_options=self._plan_options(plan, provider_request.schema),
+            )
+        if plan.kind == "refusal":
+            return QueryServiceResponse(
+                request_id=request_id,
+                question=question,
+                kind=plan.kind,
+                answer=plan.refusal_reason,
+                assumptions=plan.assumptions,
+                refusal_reason=plan.refusal_reason,
+            )
+        if plan.confidence is None or plan.confidence > MIN_QUERY_CONFIDENCE:
+            return None
+
+        options = self._retrieval_options(retrieval)
+        clarification = (
+            "I am not more than 70% confident about the HMDA field or "
+            "interpretation for this question."
+        )
+        if options:
+            clarification += " Choose the closest interpretation below."
+        else:
+            clarification += " Please name the field or interpretation you want."
+        return QueryServiceResponse(
+            request_id=request_id,
+            question=question,
+            kind="clarification",
+            answer=clarification,
+            assumptions=plan.assumptions,
+            clarification=clarification,
+            clarification_options=options,
         )
 
     def readiness(self) -> ReadinessReport:
@@ -320,6 +327,24 @@ class QueryService:
                 "field_selection is not a valid clarification option"
             )
         return field_selection
+
+    @staticmethod
+    def _plan_options(plan, schema) -> tuple[Mapping[str, str], ...]:
+        fields = {f["name"]: f for f in schema}
+        options = []
+        for choice in plan.choices:
+            name, operation = choice["field"], choice["operation"]
+            if name not in fields:
+                continue
+            field_label = name.replace("_", " ").replace("-", " ")
+            if name.endswith("_numeric"):
+                field_label = "reported " + field_label.removesuffix(" numeric")
+            prefix = {"field": "Use", "count": "Count records using"}.get(operation, operation.capitalize())
+            options.append({
+                "id": name, "operation": operation, "label": f"{prefix} {field_label}",
+                "description": str(fields[name].get("description", "")),
+            })
+        return tuple(options)
 
     @staticmethod
     def _retrieval_options(retrieval: Any) -> tuple[Mapping[str, str], ...]:

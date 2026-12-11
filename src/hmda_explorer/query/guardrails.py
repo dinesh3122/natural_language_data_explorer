@@ -326,15 +326,20 @@ def _validate_scope_predicates(
         columns = _scope_columns(predicate, policy)
         if not columns:
             continue
+        if (
+            isinstance(predicate, exp.Is)
+            and isinstance(predicate.this, exp.Column)
+            and isinstance(predicate.expression, exp.Null)
+        ):
+            # SQLGlot represents IS NOT NULL as Not(Is(column, Null)).
+            check = predicate.parent if isinstance(predicate.parent, exp.Not) else predicate
+            if not _under_negation(check):
+                continue
         if _under_negation(predicate):
             _reject(
                 "scope_predicate_not_allowed",
                 "Dataset scope filters cannot be negated",
             )
-
-        if isinstance(predicate, exp.Is):
-            # NULL checks do not introduce an out-of-scope year or county.
-            continue
 
         if isinstance(predicate, exp.EQ):
             left, right = predicate.left, predicate.right

@@ -1,4 +1,5 @@
 from hmda_explorer.ui.context import build_conversation_context
+from hmda_explorer.providers.contract import MAX_CONVERSATION_MESSAGE_CHARS
 
 
 def exchange(index: int, *, kind: str = "query") -> list[dict]:
@@ -66,3 +67,12 @@ def test_context_excludes_incomplete_exchange():
     )
 
     assert context == []
+
+
+def test_long_breakdown_fits_next_request_and_remains_complete_in_chat():
+    messages = exchange(1)
+    answer = "long result " * 250
+    messages[1]["response"]["answer"] = answer
+    context = build_conversation_context(messages)
+    assert context[-1]["content"] == answer[: MAX_CONVERSATION_MESSAGE_CHARS - 1] + "…"
+    assert messages[1]["response"]["answer"] == answer

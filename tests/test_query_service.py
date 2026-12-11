@@ -20,9 +20,10 @@ from hmda_explorer.query.service import (
     QueryService,
     QueryServiceInputError,
 )
-from hmda_explorer.query.schema_retrieval import (
+from hmda_explorer.retrieval import (
     ClarificationOption,
     RetrievalResult,
+    SchemaRetriever,
 )
 from hmda_explorer.schema import load_schema
 
@@ -328,9 +329,40 @@ def test_query_service_uses_structured_field_selection_to_resume_query(tmp_path)
 
     assert response.kind == "query"
     assert retriever.selected == ("amount",)
+    assert provider.requests[0].selected_field == "amount"
     assert provider.requests[0].schema == (
         {"name": "amount", "description": "selected"},
     )
+
+
+def test_clarification_choices_carry_operations_and_only_offer_supplied_fields(tmp_path):
+    service, _ = make_service(tmp_path, QueryPlan(
+        kind="clarification", clarification="Which measure should I use?",
+        choices=({"field": "amount", "operation": "mean"},
+                 {"field": "amount", "operation": "median"},
+                 {"field": "unavailable", "operation": "sum"}),
+    ))
+    response = service.run("Compare the amounts on my report.")
+    assert [(o["id"], o["label"]) for o in response.clarification_options] == [
+        ("amount", "Mean amount"), ("amount", "Median amount"),
+    ]
+
+
+def test_button_turn_keeps_selected_measure_and_original_filter_context(tmp_path):
+    service, provider = make_service(tmp_path, QueryPlan(kind="clarification", clarification="Which cutoff?"))
+    catalog = load_schema()
+    service.catalog = catalog
+    service.schema_retriever = SchemaRetriever(catalog)
+    history = (ConversationMessage("user", "Compare costs for manufactured homes by county."),
+               ConversationMessage("assistant", "Which cost measure do you mean?"))
+    service.run("Mean reported total loan costs", field_selection="total_loan_costs_numeric",
+                conversation=history)
+    request = provider.requests[0]
+    assert request.question == "Mean reported total loan costs" and request.conversation == history
+    assert request.selected_field == "total_loan_costs_numeric"
+    assert {"total_loan_costs_numeric", "county_name", "construction_method_label"} <= {
+        field["name"] for field in request.schema
+    }
 
 
 @pytest.mark.parametrize("confidence", [0.69, 0.70])
@@ -402,7 +434,7 @@ def test_query_service_returns_bound_parameters(tmp_path):
     assert response.rows == (("Los Angeles County",),)
 
 
-def test_query_service_preflight_returns_clarification_without_calling_provider(
+def test_query_service_preflight_returns_refusal_without_calling_provider(
     tmp_path,
 ):
     service, provider = make_service(
@@ -412,10 +444,12 @@ def test_query_service_preflight_returns_clarification_without_calling_provider(
 
     response = service.run("How many exemptions were there in August?")
 
-    assert response.kind == "clarification"
+    assert response.kind == "refusal"
     assert response.sql is None
     assert response.parameters == {}
-    assert "application month" in response.clarification
+    assert "application month" in response.refusal_reason
+    assert response.answer == response.refusal_reason
+    assert response.clarification is None
     assert provider.requests == []
 
 

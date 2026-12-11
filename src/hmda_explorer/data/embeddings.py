@@ -17,11 +17,13 @@ from ..config import (
     DEFAULT_SOURCE,
     load_runtime_setting,
 )
-from ..query.schema_retrieval import (
-    DEFAULT_COLUMN_EMBEDDINGS,
+from ..providers.embeddings import (
     DEFAULT_EMBEDDING_DIMENSION,
     DEFAULT_EMBEDDING_MODEL,
     CohereEmbeddingProvider,
+)
+from ..retrieval.embedding_cache import DEFAULT_COLUMN_EMBEDDINGS
+from ..retrieval.schema_search import (
     build_field_search_texts,
 )
 from ..schema import load_schema

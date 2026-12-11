@@ -3,20 +3,31 @@
 ## Current status
 
 The SQLite data foundation, provider-neutral query-plan contract, consolidated
-provider client for OpenAI `gpt-6.1-sol` and Ollama fallback, explicit
-provider-output JSON Schema, SQLGlot guardrails, and read-only executor are implemented.
+LLM client for OpenAI `gpt-6.1-terra` and a selectable Ollama alternative,
+explicit provider-output JSON Schema, SQLGlot guardrails, and read-only executor
+are implemented.
 Provider/model selection is configuration-driven via `.env`; copy
 `.env.example` to `.env` to override the defaults. The query service,
 deterministic answer formatter, FastAPI API, and Streamlit UI are implemented.
 Phase 6 end-to-end hardening is complete: deterministic
 preflight, hybrid column retrieval, provider prompt budgets, full database
 validation, data-backed smoke tests, and diagnostic redaction are verified.
-The reviewed Sol production baseline scored 80/80 first responses and 10/10 scripted follow-ups. Its report, case journal, run configuration, and review are tracked under `evals/results/v1-baseline/`. See the [baseline report](evals/results/v1-baseline/report.md) and [rerun instructions](evals/README.md).
+The reviewed Sol production baseline scored 80/80 first responses and 10/10
+scripted follow-ups. Its report, case journal, run configuration, and review
+are tracked under `evals/results/v1-baseline/`. See the [baseline report](evals/results/v1-baseline/report.md) and [rerun instructions](evals/README.md).
 
 SQL guardrails are intentionally limited to read-only statement safety, table
-and catalog boundaries, dangerous functions, malformed/smuggled input, join
-and subquery depth, result caps, and the fixed 2024 Los Angeles/Santa Barbara
+and column allowlists, dangerous functions, malformed/smuggled input, join and
+subquery depth, result caps, and the fixed 2024 Los Angeles/Santa Barbara
 scope. Unbounded non-aggregate reads receive the configured row limit.
+
+The matched Terra comparison scored 79/80 first responses and 10/10 follow-ups,
+with a 4.8-second median turn latency; Terra is now the default OpenAI model.
+These are single-pass benchmark results. See [decision D-045](docs/DECISIONS.MD).
+
+Generated benchmark run outputs are ignored by default. The reviewed
+`v1-baseline/` report, case journal, configuration, and review stay tracked as
+reproducible baseline evidence.
 
 The supplied public CSV contains 208,881 2024 applications from Los Angeles
 and Santa Barbara counties. It is tracked as a project input at:
@@ -33,21 +44,23 @@ Reusable application code lives under `src/hmda_explorer/`:
   validation.
 - `schema.py` and `schema_prompt.py`: the manifest-derived schema contract,
   typed companion-column descriptors, and prompt metadata builder.
-- `providers/`: the stable provider contract and the consolidated provider
-  client. The client owns endpoint calls, timeout handling, inline retries,
-  provider selection, query-plan generation, and answer synthesis.
+- `providers/`: the stable LLM provider contract and consolidated OpenAI/Ollama
+  client, plus the Cohere embedding adapter in `providers/embeddings.py`.
 - `query/`: SQLGlot guardrails, read-only executor, query service, answer
-  formatter, query-plan schema/parsing, prompts, deterministic preflight, and
-  column-level FTS5/BM25 plus Cohere embedding retrieval.
+  formatter, query-plan schema/parsing, prompts, and deterministic preflight.
+- `retrieval/`: shared field search-text construction, embedding-cache
+  validation, and hybrid FTS5/BM25 plus Cohere column retrieval.
 - `api/`: FastAPI query and health routes. `ui/`: Streamlit chat client and
   rendering helpers.
 
-The files in `scripts/` are thin command-line wrappers around the `src`
-package. The answer formatter deterministically summarizes only verified
+Most setup scripts are thin command-line wrappers around reusable code in
+`src/`; the schema exporter and real-data smoke suite contain command-specific
+logic. The answer formatter deterministically summarizes only verified
 SQLite results. After execution, the consolidated provider client receives the
-original question plus that verified summary and rewrites it into a concise
-natural-language answer; if synthesis fails, the deterministic summary is
-returned.
+original question and summary. Grouped results include complete rows in query
+order within a 4,000-character row-text budget. A preview states how many
+returned rows it covers. The writer receives calculation assumptions separately.
+If synthesis fails, the API returns the deterministic summary.
 
 For direct imports from the `src` package, install the project in editable
 mode once:
@@ -66,7 +79,9 @@ cp .env.example .env
 
 Schema retrieval is hybrid by default. It ranks individual application fields
 with SQLite FTS5/BM25 and Cohere `embed-v5.0-pro`, fusing the rankings with
-reciprocal rank fusion (`k=60`) and sending the top 20 fields to the provider.
+reciprocal rank fusion (`k=60`). Every plan gets the application outcome and its
+published labels, including “Loan originated” and “Application denied.” Up to
+20 ranked fields share the remaining space in the 12,000-character schema budget.
 The permanent document vectors are committed in
 `data/hmda_column_embeddings.csv`; runtime requests make only one query-vector
 call to Cohere. If that call is unavailable, retrieval falls back to BM25.
@@ -107,18 +122,7 @@ python3 scripts/bootstrap_hmda_db.py
 Rerun bootstrap for databases built before the column-description refresh so
 the SQLite view matches the current catalog and embedding cache.
 
-The dictionary JSON is tracked. Run `python3 scripts/generate_hmda_dictionary.py`
-only when intentionally refreshing it from a locally supplied HMDA PDF; that
-source PDF is not part of the repository.
-
-Regenerate the evaluation-facing schema export after an intentional dictionary
-or application-view change:
-
-```bash
-python3 scripts/export_application_schema.py
-```
-
-This creates the ignored local file `data/hmda_2024.sqlite3` with:
+Bootstrap creates the ignored local database `data/hmda_2024.sqlite3` with:
 
 - `hmda_raw`: exact source headers and values stored as text.
 - `hmda_normalized`: official HMDA names, typed companions, statuses, bounds,
@@ -128,21 +132,25 @@ This creates the ignored local file `data/hmda_2024.sqlite3` with:
   ranges, booleans, and labels). Raw source values remain in the raw and
   normalized tables for lineage and validation but are not exposed to
   generated SQL.
-- `src/hmda_explorer/schema.py`: loads the JSON dictionary as the application
-  schema contract and validates the SQLite view before it is queried.
-- `src/hmda_explorer/providers/contract.py`: stable request, result, error,
-  and provider interface contracts.
-- `src/hmda_explorer/providers/client.py`: OpenAI/Ollama client, endpoint
-  transport, inline retries, provider selection, structured JSON generation,
-  and grounded answer synthesis. It returns plans and answers but never
-  executes SQL.
-- `src/hmda_explorer/query/query_plan.py`: JSON Schema, query-plan model, and
-  model-output parsing.
-- `src/hmda_explorer/query/prompts.py`: shared generation, repair, and answer
-  prompts.
-- `data/application_schema.csv`: one row per application-facing queryable
-  column, including descriptions, labels, companions, and query guidance for
-  building the evaluation dataset.
+
+The dictionary JSON is tracked. Run `python3 scripts/generate_hmda_dictionary.py`
+only when intentionally refreshing it from a locally supplied HMDA PDF; that
+source PDF is not part of the repository.
+
+## Export the application schema
+
+Regenerate the evaluation-facing schema CSV after an intentional dictionary or
+application-view change:
+
+```bash
+python3 scripts/export_application_schema.py
+```
+
+This writes `data/application_schema.csv`, one row per application-facing
+queryable column, including descriptions, labels, companions, and query
+guidance for evaluation work. It does not create or modify the SQLite database.
+
+## Query safety
 
 Validated query plans are checked with SQLGlot before execution. The policy
 allows bounded read-only `SELECT` queries, including joins, non-recursive CTEs,
@@ -171,15 +179,20 @@ the SQL associated with the failure and the reason. Validation failures are
 labeled as rejected and are never executed; execution failures identify the
 validated SQL that SQLite could not complete.
 
-Known unsupported questions can receive a clarification before the configured
-model is called. For example, month-level questions are clarified because the
-dataset contains annual 2024 records but no application month field. Status
+Preflight returns a refusal for recognized unsupported years, counties, and
+application dates or months. Each planner request includes the manifest's year
+and counties as defaults. The prompt instructs the planner to preserve a
+county the user specified in a prior turn. Status
 terms, range questions, and close retrieval candidates are passed to the model
 with the relevant schema descriptions instead of being blocked by deterministic
 clarifications. The provider must report its interpretation confidence; query
 plans at or below 70% confidence become clarifications and the UI presents the top
-retrieved field choices as buttons. Explicit schema-field selection remains
-available as an override.
+retrieved field choices as buttons. Planner clarifications can offer specific
+calculations such as a mean or median, or ask for a definition in free text.
+Available choices appear directly below the clarification and disappear when
+you reply. A click sends the choice label and field ID along with the original
+question and clarification. The application outcome and its published labels
+are always present in the compact planner schema.
 
 ## Run the Streamlit UI
 

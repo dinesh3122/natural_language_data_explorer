@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from hmda_explorer.query.preflight import PreflightChecker
-from hmda_explorer.query.schema_retrieval import SchemaRetriever
+from hmda_explorer.retrieval import SchemaRetriever
 from hmda_explorer.schema import load_schema
 
 
@@ -15,7 +15,7 @@ def inspect(cases):
     catalog = load_schema()
     checker = PreflightChecker(catalog)
     retriever = SchemaRetriever(catalog)
-    mismatches, missing_fields, missing_buttons, missing_after_selection = {}, {}, {}, {}
+    mismatches, missing_fields, missing_choice_fields, missing_after_selection = {}, {}, {}, {}
     for case in cases:
         case_id, kind = case["id"], case["expected_kind"]
         preflight = checker.check(case["question"])
@@ -29,15 +29,16 @@ def inspect(cases):
             if omitted:
                 missing_fields[case_id] = sorted(omitted)
         target = case.get("follow_up", {}).get("field_selection")
-        if target and target not in {o.id for o in retrieval.clarification_options}:
-            missing_buttons[case_id] = target
         if target:
-            resumed_fields = {f["name"] for f in retriever.schema_for_fields((target,))}
+            if target not in {f["name"] for f in retrieval.schema}:
+                missing_choice_fields[case_id] = target
+            resumed = retriever.retrieve("\n".join([case["follow_up"]["user_reply"], case["question"], *history]))
+            resumed_fields = {f["name"] for f in retriever.schema_for_fields((target, *resumed.selected_fields))}
             omitted = set(case["follow_up"]["source_columns"]) - resumed_fields
             if omitted:
                 missing_after_selection[case_id] = sorted(omitted)
     return {"preflight_mismatches": mismatches, "lexical_oracle_fields_missing": missing_fields,
-            "lexical_target_buttons_missing": missing_buttons,
+            "lexical_choice_fields_outside_prompt": missing_choice_fields,
             "oracle_fields_missing_after_selection": missing_after_selection}
 
 

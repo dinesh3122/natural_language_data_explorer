@@ -23,21 +23,29 @@ Build a small, trustworthy natural-language data explorer for a non-technical us
 
 The first UI is a small Streamlit chat interface. An API router provides the query route and health checks so the UI and headless evaluation can share the same application services.
 
-## Functional requirements
+## Current functional capabilities
 
-- Bootstrap a local SQLite database from the supplied CSV.
-- Preserve source values and provenance while exposing a curated semantic view.
-- Decode published categorical codes using HMDA metadata.
-- Translate natural language to SQL through an interchangeable LLM provider interface, initially using OpenAI `gpt-6.1-sol`; retain Ollama as a local fallback for offline/provider comparison.
-- Treat model output as untrusted. Validate SQL before execution using a narrow read-only grammar, table allowlisting, parameter binding, and result budgets.
-- Execute only validated queries through a read-only connection where practical.
-- Return useful, non-sensitive error messages instead of unsafe best-effort answers.
-- Expose provider and service health checks.
-- Show the question, answer, result data, and SQL in the UI.
-- Retrieve individual columns with BM25 plus Cohere semantic embeddings so the
-  provider receives only the most relevant schema context.
-- Add a frozen evaluation dataset and repeatable baseline harness after the first working application.
-- Compare alternative open-source models on identical cases before considering fine-tuning.
+The current implementation:
+
+- Bootstraps a local SQLite database from the supplied CSV.
+- Preserves source values and provenance while exposing a curated semantic
+  view, including published categorical labels.
+- Translates natural language to SQL through an interchangeable LLM provider
+  interface. OpenAI `gpt-6.1-terra` is the default; Ollama is a locally hosted
+  alternative selected through configuration, not automatic failover.
+- Treats model output as untrusted, validates SQL before execution, and runs
+  only approved queries through a read-only connection with result budgets.
+- Returns non-sensitive errors and exposes provider and service health checks.
+- Shows the question, answer, result data, and SQL in the Streamlit UI.
+- Retrieves individual columns with BM25 and Cohere embeddings so the provider
+  receives compact, relevant schema context.
+- Includes a frozen evaluation dataset and repeatable baseline harness. The
+  tracked baseline and ongoing model comparisons are documented in the README
+  and evaluation guide.
+
+Phase 8 continues model comparison on the same frozen cases. Open-source model
+comparisons remain planned; fine-tuning is out of scope until the evaluation
+shows a repeatable error pattern and enough representative training data.
 
 ## Data semantics and modeling constraints
 
@@ -63,9 +71,16 @@ The initial release does not include database writes, production-scale multi-ten
 
 ## Success criteria
 
-The first release is successful when an evaluator can place the data locally, run one documented bootstrap command, start the API/UI, and answer representative aggregation and filtering questions while inspecting the numbers and SQL. It must reject unsafe SQL and explain unsupported or ambiguous questions safely.
+The first release is considered successful when an evaluator can place the
+data locally, run the documented bootstrap command, start the API/UI, and
+answer representative aggregation and filtering questions while inspecting
+the numbers and SQL. The current implementation also rejects unsafe SQL and
+explains unsupported or ambiguous questions; the tracked baseline and tests
+provide evidence for those behaviors.
 
-The project is ready for model comparison when the end-to-end path is stable, the schema and validator are versioned, and a frozen evaluation set measures both answer correctness and safety/refusal behavior.
+The end-to-end path, versioned schema and validator, and frozen evaluation set
+are in place. Model comparison is the current roadmap phase; interpret scores
+alongside each run's configuration and safety results.
 
 ## Additional risks to manage
 

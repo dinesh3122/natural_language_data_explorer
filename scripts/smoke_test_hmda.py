@@ -29,7 +29,7 @@ from hmda_explorer.providers.contract import (
 from hmda_explorer.query.executor import ReadOnlyExecutor
 from hmda_explorer.query.guardrails import GuardrailError
 from hmda_explorer.query.query_plan import QueryPlan
-from hmda_explorer.query.schema_retrieval import RetrievalResult
+from hmda_explorer.retrieval import RetrievalResult
 from hmda_explorer.query.service import QueryService
 from hmda_explorer.schema import load_schema
 
@@ -210,10 +210,10 @@ def _cases() -> tuple[SmokeCase, ...]:
             check=lambda response: _assert_equal(response.rows, ((186217,),)),
         ),
         SmokeCase(
-            name="ambiguous preflight",
+            name="unsupported month",
             question="How many exemptions were there in August?",
             plan=None,
-            check=lambda response: _assert_equal(response.kind, "clarification"),
+            check=lambda response: _assert_equal(response.kind, "refusal"),
         ),
     )
 
@@ -296,7 +296,7 @@ def run_smoke(database_path: Path) -> dict[str, Any]:
         raise AssertionError("unknown-column smoke case was not rejected")
 
     if len(provider.requests) != len([case for case in cases if case.plan is not None]) + 1:
-        raise AssertionError("preflight did not stop the ambiguous question")
+        raise AssertionError("preflight did not stop the unsupported month request")
 
     return {
         "status": "passed",

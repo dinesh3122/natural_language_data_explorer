@@ -3,11 +3,13 @@ import json
 
 import pytest
 
-from hmda_explorer.query.schema_retrieval import (
-    DEFAULT_EMBEDDING_MODEL,
-    CachedColumnEmbedding,
+from hmda_explorer.providers.embeddings import (
     CohereEmbeddingProvider,
+    DEFAULT_EMBEDDING_MODEL,
     EmbeddingError,
+)
+from hmda_explorer.retrieval import (
+    CachedColumnEmbedding,
     SchemaRetriever,
     SchemaRetrievalError,
     build_field_search_texts,
@@ -60,6 +62,11 @@ def test_top_k_limits_individual_columns_without_group_expansion():
 
     assert len(result.selected_fields) == 1
     assert len(result.schema) <= 5
+    outcome = next(field for field in result.schema if field["name"] == "action_taken_label")
+    assert "Loan originated" in outcome["published_labels"]
+    assert "Application denied" in outcome["published_labels"]
+    assert "published_values" not in outcome
+    assert result.schema_chars == len(json.dumps(result.schema, ensure_ascii=False, separators=(",", ":")))
 
 
 def test_field_search_text_contains_dictionary_and_observed_label_inputs():
@@ -189,6 +196,20 @@ def test_ambiguous_field_candidates_are_sent_to_provider_as_soft_signal():
 def test_core_schema_budget_is_enforced():
     with pytest.raises(ValueError):
         SchemaRetriever(load_schema(), max_schema_chars=0)
+
+
+def test_selected_label_fits_at_exact_packed_size_without_changing_catalog():
+    catalog = load_schema()
+    name = "loan_purpose_label"
+    published = next(f["published_values"] for f in catalog.prompt_schema() if f["name"] == name)
+    fields = SchemaRetriever(catalog).schema_for_fields([name])
+    limit = len(json.dumps(fields, ensure_ascii=False, separators=(",", ":")))
+    at_limit = SchemaRetriever(catalog, max_schema_chars=limit).schema_for_fields([name])
+    assert at_limit[-1]["published_labels"] == [entry["label"] for entry in published]
+    assert any(f["name"] == "action_taken_label" for f in at_limit)
+    with pytest.raises(SchemaRetrievalError, match="Selected field exceeds"):
+        SchemaRetriever(catalog, max_schema_chars=limit - 1).schema_for_fields([name])
+    assert next(f for f in catalog.prompt_schema() if f["name"] == name)["published_values"] == published
 
 
 def test_load_embedding_cache_validates_all_fields(tmp_path):

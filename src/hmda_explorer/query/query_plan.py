@@ -14,6 +14,7 @@ from ..providers.contract import QueryPlanValidationError
 
 Scalar = str | int | float | bool | None
 QueryKind = Literal["query", "clarification", "refusal"]
+CHOICE_OPERATIONS = ("field", "mean", "median", "sum", "count", "minimum", "maximum")
 
 QUERY_PLAN_JSON_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -42,6 +43,17 @@ QUERY_PLAN_JSON_SCHEMA: dict[str, Any] = {
         "assumptions": {"type": "array", "items": {"type": "string"}},
         "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
         "clarification": {"type": ["string", "null"]},
+        "choices": {
+            "type": "array", "maxItems": 3, "uniqueItems": True,
+            "items": {
+                "type": "object", "additionalProperties": False,
+                "required": ["field", "operation"],
+                "properties": {
+                    "field": {"type": "string", "minLength": 1, "maxLength": 128},
+                    "operation": {"enum": list(CHOICE_OPERATIONS)},
+                },
+            },
+        },
         "refusal_reason": {"type": ["string", "null"]},
     },
 }
@@ -72,8 +84,16 @@ class QueryPlan:
     confidence: float | None = 1.0
     clarification: str | None = None
     refusal_reason: str | None = None
+    choices: tuple[Mapping[str, str], ...] = ()
 
     def __post_init__(self) -> None:
+        if self.choices:
+            if self.kind != "clarification":
+                raise QueryPlanValidationError("Only clarifications can offer field choices")
+            try:
+                Draft202012Validator(QUERY_PLAN_JSON_SCHEMA["properties"]["choices"]).validate(list(self.choices))
+            except ValidationError as exc:
+                raise QueryPlanValidationError(f"Invalid clarification choices: {exc.message}") from exc
         if not isinstance(self.kind, str) or self.kind not in {
             "query",
             "clarification",
@@ -150,6 +170,7 @@ class QueryPlan:
             "assumptions",
             "confidence",
             "clarification",
+            "choices",
             "refusal_reason",
         }
         unknown = set(mapping) - allowed
@@ -161,6 +182,9 @@ class QueryPlan:
         kind = mapping.get("kind")
         parameters = mapping.get("parameters", {})
         assumptions = mapping.get("assumptions", [])
+        choices = mapping.get("choices", [])
+        if not isinstance(choices, (list, tuple)):
+            raise QueryPlanValidationError("Clarification choices must be an array")
         if not isinstance(parameters, Mapping):
             raise QueryPlanValidationError("Query-plan parameters must be an object")
         if not isinstance(assumptions, (list, tuple)):
@@ -177,6 +201,7 @@ class QueryPlan:
             ),
             clarification=mapping.get("clarification"),
             refusal_reason=mapping.get("refusal_reason"),
+            choices=tuple(choices),
         )
 
     def to_mapping(self) -> dict[str, Any]:
@@ -187,6 +212,7 @@ class QueryPlan:
             "assumptions": list(self.assumptions),
             "confidence": self.confidence,
             "clarification": self.clarification,
+            "choices": list(self.choices),
             "refusal_reason": self.refusal_reason,
         }
 

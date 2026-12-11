@@ -2,6 +2,7 @@ import json
 
 import httpx
 import pytest
+from streamlit.testing.v1 import AppTest
 
 from hmda_explorer.ui.api_client import APIClientError, HMDAApiClient
 
@@ -12,6 +13,50 @@ def client_for(handler):
         base_url="http://testserver",
         transport=transport,
     )
+
+
+@pytest.mark.parametrize("click", [True, False], ids=["button", "typed-reply"])
+def test_clarification_buttons_are_immediately_actionable(monkeypatch, click):
+    from hmda_explorer.ui import app
+
+    question = "Compare costs for the coastal county."
+    clarification = "Do you want the mean or median cost?"
+    label = "Median reported cost"
+    queries = []
+
+    def handle(request):
+        if request.url.path == "/health/ready":
+            return httpx.Response(200, json={"status": "ready"})
+        queries.append(json.loads(request.content))
+        if len(queries) == 1:
+            return httpx.Response(200, json={
+                "kind": "clarification", "answer": clarification,
+                "options": [{"id": "cost_numeric", "label": label}],
+            })
+        return httpx.Response(200, json={"kind": "query", "answer": "42"})
+
+    monkeypatch.setattr(app, "_client", lambda: client_for(handle))
+    ui = AppTest.from_string("from hmda_explorer.ui.app import main\nmain()").run()
+    ui.chat_input[0].set_value(question).run()
+    assert [button.label for button in ui.chat_message[-1].button] == [label]
+    if click:
+        ui.chat_message[-1].button[0].click().run()
+    else:
+        ui.chat_input[0].set_value(label).run()
+    assert not ui.exception
+    assert ui.chat_message[-1].markdown[0].value == "42"
+    assert all(not message.button for message in ui.chat_message)
+    ui.run()
+    expected_reply = {
+        "question": label,
+        "conversation": [
+            {"role": "user", "content": question},
+            {"role": "assistant", "content": clarification},
+        ],
+    }
+    if click:
+        expected_reply["field_selection"] = "cost_numeric"
+    assert queries == [{"question": question}, expected_reply]
 
 
 def test_api_client_posts_query_and_returns_response():

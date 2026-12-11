@@ -5,9 +5,9 @@ from hmda_explorer.data.embeddings import (
     observed_labels_from_csv,
     write_embedding_cache,
 )
-from hmda_explorer.query.schema_retrieval import (
+from hmda_explorer.providers.embeddings import DEFAULT_EMBEDDING_MODEL
+from hmda_explorer.retrieval import (
     DEFAULT_COLUMN_EMBEDDINGS,
-    DEFAULT_EMBEDDING_MODEL,
     build_field_search_texts,
     load_embedding_cache,
 )
