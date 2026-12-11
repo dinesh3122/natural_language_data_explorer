@@ -741,6 +741,16 @@ Accepted 2026-12-10. The frozen benchmark expects a refusal when the original re
 
 Accepted 2026-12-10. Run each root question once through the production service with its normal provider retries. Preserve the actual first reply for clarification follow-ups. Record the exact formatter text, model assumptions, returned table and delivered prose. Grade the SQL interpretation, formatter coverage and groundedness of the rewrite separately. A model can correctly summarize the three rows it received while the user asked for every group. The full table earns separate credit in that case. Review supporting counts, rounding and alternative presentations against the frozen references. The reviewed artifacts stay outside the planner. See the [scoring guide](../evals/README.md) and [first report](../evals/results/v1-baseline/report.md).
 
+## D-047 — Share companion-column definitions across schema consumers
+
+Status: `Accepted` · Date: 2026-12-11
+
+Derive typed companion-column descriptors from the manifest's `companion_scope` and use them for normalized-table columns and prompt-schema metadata. Keep prompt wording in a dedicated builder module, and keep table/view names in the schema contract for bootstrap, database validation, schema checks, and SQL guardrails to share.
+
+This removes repeated column-layout definitions while keeping the dictionary manifest authoritative for field meanings and published codes. The tradeoff is a small internal descriptor API and explicit role-based prompt formatting; adding a companion role requires its descriptor and prompt description to be updated together.
+
+Evidence: `src/hmda_explorer/schema.py`, `src/hmda_explorer/schema_prompt.py`, and the schema, bootstrap, validation, guardrail, and retrieval tests.
+
 ## D-048 — Keep planner repairs separately bounded
 
 Accepted 2026-12-11. Malformed planner output and SQL rejected by guardrails fail at different validation stages, so they use separate opt-in settings. `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` permits one correction for invalid JSON or plan-schema output. `HMDA_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS=1` permits one correction after SQL guardrail rejection. Both default to zero. Every repaired plan must pass the complete parser and SQL policy checks; rejected SQL is never executed. Normal transient transport retries remain separate. The Mini pilot may enable either repair and measure its effect without changing default runtime behavior.

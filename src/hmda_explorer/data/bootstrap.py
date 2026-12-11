@@ -22,7 +22,14 @@ from .transform import (
     county_name_for_code,
     transform_value,
 )
-from ..schema import application_view_columns, expected_normalized_columns
+from ..schema import (
+    APPLICATION_VIEW,
+    INTERNAL_NORMALIZED_COLUMNS,
+    NORMALIZED_TABLE,
+    RAW_TABLE,
+    application_view_columns,
+    expected_normalized_columns,
+)
 
 
 from ..config import DATA_DIR, PROJECT_ROOT
@@ -33,11 +40,6 @@ DEFAULT_INPUT = DATA_DIR / "county_06037-06083.csv"
 DEFAULT_MANIFEST = DATA_DIR / "hmda_lar_dictionary_2024.json"
 DEFAULT_OUTPUT = DATA_DIR / "hmda_2024.sqlite3"
 TRANSFORM_VERSION = "1.0.0"
-INTERNAL_NORMALIZED_COLUMNS = {
-    "_source_row_number",
-    "_source_file_sha256",
-    "_transform_version",
-}
 
 
 def quote_identifier(identifier: str) -> str:
@@ -80,7 +82,7 @@ def create_raw_table(connection: sqlite3.Connection, headers: list[str]) -> None
     ]
     definitions.extend(f"{quote_identifier(header)} TEXT" for header in headers)
     connection.execute(
-        f"CREATE TABLE {quote_identifier('hmda_raw')} ({', '.join(definitions)})"
+        f"CREATE TABLE {quote_identifier(RAW_TABLE)} ({', '.join(definitions)})"
     )
 
 
@@ -90,7 +92,7 @@ def create_normalized_table(
     columns = expected_normalized_columns(manifest)
     definitions = [f"{quote_identifier(name)} {sql_type}" for name, sql_type in columns]
     connection.execute(
-        f"CREATE TABLE {quote_identifier('hmda_normalized')} ({', '.join(definitions)})"
+        f"CREATE TABLE {quote_identifier(NORMALIZED_TABLE)} ({', '.join(definitions)})"
     )
     return [name for name, _ in columns]
 
@@ -242,24 +244,26 @@ def create_indexes_and_view(
     manifest: dict[str, Any],
 ) -> None:
     for column in ("county_code", "action_taken", "loan_type", "loan_purpose"):
-        index_name = f"idx_hmda_normalized_{column.replace('-', '_')}"
+        index_name = f"idx_{NORMALIZED_TABLE}_{column.replace('-', '_')}"
         connection.execute(
             f"CREATE INDEX {quote_identifier(index_name)} "
-            f"ON {quote_identifier('hmda_normalized')} ({quote_identifier(column)})"
+            f"ON {quote_identifier(NORMALIZED_TABLE)} ({quote_identifier(column)})"
         )
 
     internal = INTERNAL_NORMALIZED_COLUMNS
     normalized_columns = [
         row[1]
-        for row in connection.execute('PRAGMA table_info("hmda_normalized")')
+        for row in connection.execute(
+            f"PRAGMA table_info({quote_identifier(NORMALIZED_TABLE)})"
+        )
         if row[1] not in internal
     ]
     application_columns = set(application_view_columns(manifest))
     columns = [column for column in normalized_columns if column in application_columns]
     select_list = ", ".join(quote_identifier(column) for column in columns)
     connection.execute(
-        f"CREATE VIEW {quote_identifier('v_hmda_applications')} AS "
-        f"SELECT {select_list} FROM {quote_identifier('hmda_normalized')}"
+        f"CREATE VIEW {quote_identifier(APPLICATION_VIEW)} AS "
+        f"SELECT {select_list} FROM {quote_identifier(NORMALIZED_TABLE)}"
     )
 
 
@@ -273,12 +277,12 @@ def insert_rows(
 ) -> tuple[int, set[str]]:
     raw_columns = ["row_id", "_source_row_number", "_source_file_sha256", "_transform_version", *headers]
     raw_sql = (
-        f"INSERT INTO {quote_identifier('hmda_raw')} "
+        f"INSERT INTO {quote_identifier(RAW_TABLE)} "
         f"({', '.join(quote_identifier(column) for column in raw_columns)}) "
         f"VALUES ({', '.join('?' for _ in raw_columns)})"
     )
     normalized_sql = (
-        f"INSERT INTO {quote_identifier('hmda_normalized')} "
+        f"INSERT INTO {quote_identifier(NORMALIZED_TABLE)} "
         f"({', '.join(quote_identifier(column) for column in normalized_names)}) "
         f"VALUES ({', '.join('?' for _ in normalized_names)})"
     )

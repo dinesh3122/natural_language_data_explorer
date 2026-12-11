@@ -57,7 +57,7 @@ semantic fields and typed companions such as `*_numeric`, `*_status`, range
 bounds, booleans, and human-readable `*_label` columns. Derived semantic fields
 such as `derived_ethnicity` are preferred for broad questions.
 
-The schema catalog is generated from the machine-readable HMDA dictionary and transformation rules. It must be supplied to both prompt construction and SQL validation so that the model-facing contract and executable allowlist cannot drift silently.
+The schema catalog is generated from the machine-readable HMDA dictionary and transformation rules. `schema.py` validates the manifest and derives typed companion-column descriptors used by normalized-table and application-view construction. `schema_prompt.py` turns those same descriptors and dictionary semantics into prompt metadata. Bootstrap, database validation, schema checks, and SQL guardrails use the shared table and view constants from the schema contract. Keeping this catalog in `src/` lets setup commands and runtime query paths consume the same contract; `scripts/` remains a thin command-line entry-point layer.
 
 ## Semantic modeling strategy
 

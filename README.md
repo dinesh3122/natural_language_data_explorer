@@ -31,7 +31,8 @@ Reusable application code lives under `src/hmda_explorer/`:
 
 - `data/`: dictionary generation, transformation, SQLite bootstrap, and
   validation.
-- `schema.py`: application-facing schema catalog.
+- `schema.py` and `schema_prompt.py`: the manifest-derived schema contract,
+  typed companion-column descriptors, and prompt metadata builder.
 - `providers/`: the stable provider contract and the consolidated provider
   client. The client owns endpoint calls, timeout handling, inline retries,
   provider selection, query-plan generation, and answer synthesis.

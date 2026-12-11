@@ -10,7 +10,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from ..schema import load_schema
+from ..schema import APPLICATION_VIEW, NORMALIZED_TABLE, RAW_TABLE, load_schema
 
 
 from ..config import DATA_DIR
@@ -19,7 +19,6 @@ from ..config import DATA_DIR
 DEFAULT_DATABASE = DATA_DIR / "hmda_2024.sqlite3"
 DEFAULT_MANIFEST = DATA_DIR / "hmda_lar_dictionary_2024.json"
 DEFAULT_SOURCE = DATA_DIR / "county_06037-06083.csv"
-NORMALIZED_TABLE = "hmda_normalized"
 
 
 def quote_identifier(identifier: str) -> str:
@@ -51,7 +50,7 @@ def _compare_raw_values(
 ) -> tuple[bool, dict[str, Any]]:
     select_list = ", ".join(quote_identifier(header) for header in headers)
     cursor = connection.execute(
-        f'SELECT {select_list} FROM hmda_raw ORDER BY "row_id"'
+        f'SELECT {select_list} FROM {quote_identifier(RAW_TABLE)} ORDER BY "row_id"'
     )
     with source_path.open(newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
@@ -101,9 +100,9 @@ def validate_database(
             )
         }
         required_objects = {
-            "hmda_raw",
-            "hmda_normalized",
-            "v_hmda_applications",
+            RAW_TABLE,
+            NORMALIZED_TABLE,
+            APPLICATION_VIEW,
             "import_metadata",
             "field_metadata",
         }
@@ -124,10 +123,10 @@ def validate_database(
             table: connection.execute(
                 f"SELECT COUNT(*) FROM {quote_identifier(table)}"
             ).fetchone()[0]
-            for table in ("hmda_raw", "hmda_normalized", "v_hmda_applications")
+            for table in (RAW_TABLE, NORMALIZED_TABLE, APPLICATION_VIEW)
         }
         report["metrics"]["row_counts"] = counts
-        report["metrics"]["row_count"] = counts["hmda_raw"]
+        report["metrics"]["row_count"] = counts[RAW_TABLE]
         _check(
             report,
             "row_counts_reconcile",
@@ -144,14 +143,15 @@ def validate_database(
         _check(
             report,
             "expected_row_count",
-            counts["hmda_raw"] == expected_rows,
-            {"expected": expected_rows, "actual": counts["hmda_raw"]},
+            counts[RAW_TABLE] == expected_rows,
+            {"expected": expected_rows, "actual": counts[RAW_TABLE]},
         )
 
         years = {
             str(row[0]): row[1]
             for row in connection.execute(
-                'SELECT "activity_year", COUNT(*) FROM "v_hmda_applications" GROUP BY "activity_year"'
+                f"SELECT \"activity_year\", COUNT(*) FROM {quote_identifier(APPLICATION_VIEW)} "
+                'GROUP BY "activity_year"'
             )
         }
         report["metrics"]["activity_year_counts"] = years
@@ -165,7 +165,9 @@ def validate_database(
         county_counts = {
             f"{code}|{name}": count
             for code, name, count in connection.execute(
-                'SELECT "county_code", "county_name", COUNT(*) FROM "hmda_normalized" GROUP BY "county_code", "county_name"'
+                f"SELECT \"county_code\", \"county_name\", COUNT(*) "
+                f"FROM {quote_identifier(NORMALIZED_TABLE)} "
+                'GROUP BY "county_code", "county_name"'
             )
         }
         report["metrics"]["county_counts"] = county_counts
@@ -182,7 +184,9 @@ def validate_database(
 
         raw_columns = [
             row[1]
-            for row in connection.execute('PRAGMA table_info("hmda_raw")')
+            for row in connection.execute(
+                f"PRAGMA table_info({quote_identifier(RAW_TABLE)})"
+            )
         ][4:]
         expected_raw_columns = [field.csv_name for field in catalog.fields]
         _check(
@@ -211,7 +215,8 @@ def validate_database(
 
         for field in catalog.scope["value_status_fields"]:
             rows = connection.execute(
-                f'SELECT "{field}_status", COUNT(*) FROM "hmda_normalized" GROUP BY "{field}_status"'
+                f'SELECT "{field}_status", COUNT(*) FROM {quote_identifier(NORMALIZED_TABLE)} '
+                f'GROUP BY "{field}_status"'
             ).fetchall()
             report["metrics"]["status_counts"][field] = {
                 str(status): count for status, count in rows if status is not None

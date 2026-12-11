@@ -11,10 +11,12 @@ import json
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping
-
+from typing import Any, Literal, Mapping
 
 from .config import DEFAULT_MANIFEST
+from .schema_prompt import COLUMN_UNITS, build_prompt_schema
+
+
 APPLICATION_VIEW = "v_hmda_applications"
 RAW_TABLE = "hmda_raw"
 NORMALIZED_TABLE = "hmda_normalized"
@@ -24,31 +26,19 @@ INTERNAL_NORMALIZED_COLUMNS = {
     "_transform_version",
 }
 
-COLUMN_UNITS = {
-    "ageapplicant": "years",
-    "co-applicant_age": "years",
-    "combined_loan_to_value_ratio": "percent",
-    "debt_to_income_ratio": "percent",
-    "discount_points": "dollars",
-    "ffiec_msa_md_median_family_income": "dollars",
-    "income": "thousands of dollars",
-    "interest_rate": "percent",
-    "intro_rate_period": "months",
-    "lender_credits": "dollars",
-    "loan_amount": "dollars",
-    "loan_term": "months",
-    "multifamily_affordable_units": "percent of total units",
-    "origination_charges": "dollars",
-    "prepayment_penalty_term": "months",
-    "property_value": "dollars",
-    "rate_spread": "percentage points",
-    "total_loan_costs": "dollars",
-    "total_points_and_fees": "dollars",
-    "tract_median_age_of_housing_units": "years",
-    "tract_minority_population_percent": "percent",
-    "tract_to_msa_income_percentage": "percent",
-}
-
+CompanionRole = Literal[
+    "numeric_companion",
+    "status_companion",
+    "range_companion",
+    "label_companion",
+    "boolean_companion",
+    "derived_lookup",
+]
+StatusSource = Literal[
+    "value_status_fields",
+    "identifier_status_fields",
+    "boolean_status_fields",
+]
 
 class SchemaError(ValueError):
     """Raised when the manifest or SQLite schema violates the contract."""
@@ -79,6 +69,18 @@ class FieldMetadata:
         return labels
 
 
+@dataclass(frozen=True)
+class CompanionColumn:
+    """Manifest-derived definition shared by storage and prompt schemas."""
+
+    name: str
+    sql_type: str
+    role: CompanionRole
+    source_field: str | None = None
+    status_sources: tuple[StatusSource, ...] = ()
+    part: Literal["lower", "upper", "is_open_ended"] | None = None
+
+
 def _scope_fields(scope: Mapping[str, Any]) -> set[str]:
     return (
         set(scope["numeric_value_fields"])
@@ -91,16 +93,90 @@ def _scope_fields(scope: Mapping[str, Any]) -> set[str]:
     )
 
 
+def companion_columns(scope: Mapping[str, Any]) -> tuple[CompanionColumn, ...]:
+    """Return typed companions in normalized-table order from manifest scope."""
+    value_status = set(scope["value_status_fields"])
+    identifier_status = set(scope["identifier_status_fields"])
+    boolean_status = set(scope["boolean_status_fields"])
+    status_groups = (
+        ("value_status_fields", value_status),
+        ("identifier_status_fields", identifier_status),
+        ("boolean_status_fields", boolean_status),
+    )
+    status_fields = value_status | identifier_status
+    columns: list[CompanionColumn] = []
+
+    def add_status(name: str) -> None:
+        sources = tuple(group for group, fields in status_groups if name in fields)
+        columns.append(
+            CompanionColumn(
+                name=f"{name}_status",
+                sql_type="TEXT",
+                role="status_companion",
+                source_field=name,
+                status_sources=sources,
+            )
+        )
+
+    for name in sorted(scope["numeric_value_fields"]):
+        columns.append(
+            CompanionColumn(
+                name=f"{name}_numeric",
+                sql_type="REAL",
+                role="numeric_companion",
+                source_field=name,
+            )
+        )
+    for name in sorted(status_fields):
+        add_status(name)
+    for name in sorted(scope["range_fields"]):
+        for part, sql_type in (
+            ("lower", "REAL"),
+            ("upper", "REAL"),
+            ("is_open_ended", "INTEGER"),
+        ):
+            columns.append(
+                CompanionColumn(
+                    name=f"{name}_{part}",
+                    sql_type=sql_type,
+                    role="range_companion",
+                    source_field=name,
+                    part=part,
+                )
+            )
+    for name in sorted(scope["code_label_fields"]):
+        columns.append(
+            CompanionColumn(
+                name=f"{name}_label",
+                sql_type="TEXT",
+                role="label_companion",
+                source_field=name,
+            )
+        )
+    for name in sorted(boolean_status):
+        columns.append(
+            CompanionColumn(
+                name=f"{name}_boolean",
+                sql_type="INTEGER",
+                role="boolean_companion",
+                source_field=name,
+            )
+        )
+        if name not in status_fields:
+            add_status(name)
+    columns.append(
+        CompanionColumn(
+            name="county_name",
+            sql_type="TEXT",
+            role="derived_lookup",
+        )
+    )
+    return tuple(columns)
+
+
 def expected_normalized_columns(manifest: Mapping[str, Any]) -> list[tuple[str, str]]:
     """Return normalized table columns in the bootstrap's canonical order."""
     scope = manifest["companion_scope"]
-    numeric_fields = set(scope["numeric_value_fields"])
-    status_fields = set(scope["value_status_fields"])
-    range_fields = set(scope["range_fields"])
-    label_fields = set(scope["code_label_fields"])
-    boolean_fields = set(scope["boolean_status_fields"])
-    identifier_status_fields = set(scope["identifier_status_fields"])
-
     columns: list[tuple[str, str]] = [
         ("row_id", "INTEGER PRIMARY KEY"),
         ("_source_row_number", "INTEGER NOT NULL"),
@@ -117,20 +193,8 @@ def expected_normalized_columns(manifest: Mapping[str, Any]) -> list[tuple[str, 
     for field in manifest["fields"]:
         name = field["normalized_name"]
         add(name, "INTEGER" if name == "activity_year" else "TEXT")
-    for name in sorted(numeric_fields):
-        add(f"{name}_numeric", "REAL")
-    for name in sorted(status_fields | identifier_status_fields):
-        add(f"{name}_status", "TEXT")
-    for name in sorted(range_fields):
-        add(f"{name}_lower", "REAL")
-        add(f"{name}_upper", "REAL")
-        add(f"{name}_is_open_ended", "INTEGER")
-    for name in sorted(label_fields):
-        add(f"{name}_label", "TEXT")
-    for name in sorted(boolean_fields):
-        add(f"{name}_boolean", "INTEGER")
-        add(f"{name}_status", "TEXT")
-    add("county_name", "TEXT")
+    for column in companion_columns(scope):
+        add(column.name, column.sql_type)
     return columns
 
 
@@ -197,6 +261,9 @@ class SchemaCatalog:
             raise SchemaError(
                 f"Companion scope references undocumented fields: {sorted(unknown_scope)}"
             )
+        self._companion_columns: tuple[CompanionColumn, ...] = companion_columns(
+            self.scope
+        )
 
     @staticmethod
     def _validate_dictionary_metadata(manifest: Mapping[str, Any]) -> None:
@@ -245,183 +312,13 @@ class SchemaCatalog:
 
     def prompt_schema(self) -> list[dict[str, Any]]:
         """Return metadata for every curated column in the application view."""
-        subjects = {
-            field.normalized_name: field.normalized_name.replace("_", " ")
-            for field in self.fields
-        }
-        if "ageapplicant" in subjects:
-            subjects["ageapplicant"] = "applicant age"
-        metadata: dict[str, dict[str, Any]] = {
-            field.normalized_name: {
-                "name": field.normalized_name,
-                "description": field.description,
-                "semantic_type": field.semantic_type,
-                "published_value_mode": field.published_value_mode,
-                "published_values": list(field.published_values),
-                "role": "source_semantic_field",
-                "query_value_type": (
-                    "label"
-                    if field.semantic_type == "coded_categorical"
-                    else "source_value"
-                ),
-            }
-            for field in self.fields
-        }
-        for field in self.fields:
-            if field.semantic_type == "coded_categorical":
-                metadata[field.normalized_name]["query_guidance"] = (
-                    "Values are human-readable HMDA labels; compare with a named parameter."
-                )
-            if field.normalized_name == "derived_ethnicity":
-                metadata[field.normalized_name]["description"] = (
-                    "Single aggregated ethnicity categorization. Overall applicant or "
-                    "borrower ethnicity for each mortgage application, including whether "
-                    "applicants were recorded as Hispanic or Latino."
-                )
-            elif field.normalized_name in {"derived_race", "derived_sex"}:
-                category = field.normalized_name.removeprefix("derived_")
-                metadata[field.normalized_name]["description"] = (
-                    f"{field.description.rstrip('.')}. "
-                    f"Use for overall applicant or borrower {category} across applications."
-                )
-        for field in self.scope["numeric_value_fields"]:
-            units = COLUMN_UNITS.get(field)
-            subject = "applicant income" if field == "income" else subjects[field]
-            measure = f"{subject} in {units}" if units else subject
-            use = f"Use for the average, median, or numeric comparisons of {subject}."
-            if field in self.scope["range_fields"]:
-                use += " Published bins use the separate range bounds."
-            metadata[f"{field}_numeric"] = {
-                "name": f"{field}_numeric",
-                "description": f"Reported numeric {measure}. {use}",
-                "semantic_type": "numeric_companion",
-                "role": "numeric_companion",
-            }
-        for field in self.scope["value_status_fields"]:
-            subject = subjects[field]
-            description = (
-                f"Find loans or applications with missing, exempt, or unavailable {subject}. "
-                "This reporting status records missing for a blank, exempt for an exemption, "
-                "and dictionary_value for special codes such as NA."
-            )
-            if self.field(field).semantic_type == "age_bin_or_sentinel":
-                description = (
-                    f"Reporting status for {subject}. Use to count missing (blank) and "
-                    "dictionary_value (published age sentinel) records."
-                )
-                guidance = "range indicates a published age band."
-            elif field in self.scope["range_fields"]:
-                guidance = "numeric indicates a parsed number. range indicates a parsed bin."
-            else:
-                guidance = "numeric indicates a parsed number."
-            metadata[f"{field}_status"] = {
-                "name": f"{field}_status",
-                "description": description,
-                "semantic_type": "status_companion",
-                "role": "status_companion",
-                "query_guidance": guidance,
-            }
-        for field in self.scope["identifier_status_fields"]:
-            metadata[f"{field}_status"] = {
-                "name": f"{field}_status",
-                "description": (
-                    f"Identifier reporting status for {subjects[field]}. "
-                    "missing means blank, dictionary_value means a published special value, "
-                    "and valid means a supplied identifier."
-                ),
-                "semantic_type": "status_companion",
-                "role": "status_companion",
-            }
-        for field in self.scope["range_fields"]:
-            subject = subjects[field]
-            units = COLUMN_UNITS.get(field)
-            published_range = f"published {subject} range"
-            if units:
-                published_range += f", in {units}"
-            for suffix, description in (
-                (
-                    "lower",
-                    f"Lower endpoint of the {published_range}. "
-                    "Use for the minimum boundary or start of the reported band.",
-                ),
-                (
-                    "upper",
-                    f"Upper endpoint of the {published_range}. "
-                    "Use for the maximum boundary or end of the reported band.",
-                ),
-                (
-                    "is_open_ended",
-                    f"Open-ended {subject} bin flag. "
-                    "1 means the bin has no bound on one side. 0 means a bounded bin or exact value.",
-                ),
-            ):
-                name = f"{field}_{suffix}"
-                metadata[name] = {
-                    "name": name,
-                    "description": description,
-                    "semantic_type": "range_companion",
-                    "role": "range_companion",
-                }
-        for field in self.scope["code_label_fields"]:
-            name = f"{field}_label"
-            source_field = self.field(field)
-            metadata[name] = {
-                "name": name,
-                "description": (
-                    f"Decoded categorical label for {subjects[field]}. "
-                    "Use the published text values for filtering and grouping."
-                ),
-                "semantic_type": "label_companion",
-                "role": "label_companion",
-                "published_value_mode": source_field.published_value_mode,
-                "published_values": list(source_field.published_values),
-                "query_value_type": "label",
-                "query_guidance": (
-                    f"Use this human-readable label companion instead of the raw coded field {field}."
-                ),
-            }
-        for field in self.scope["boolean_status_fields"]:
-            source = self.field(field)
-            name = f"{field}_boolean"
-            metadata[name] = {
-                "name": name,
-                "description": (
-                    f"Yes/no flag. {source.description.rstrip('.')}. "
-                    "Use 1 for a reported yes and 0 for a reported no."
-                ),
-                "semantic_type": "boolean_companion",
-                "role": "boolean_companion",
-            }
-            status_name = f"{field}_status"
-            metadata[status_name] = {
-                "name": status_name,
-                "description": (
-                    f"Reporting status for {subjects[field]}. "
-                    "Use to count missing (blank) or dictionary_value (such as NA) responses. "
-                    "Reported answers have status yes or no."
-                ),
-                "semantic_type": "status_companion",
-                "role": "status_companion",
-            }
-        metadata["row_id"] = {
-            "name": "row_id",
-            "description": "Stable identifier for an individual application row.",
-            "semantic_type": "identifier",
-            "role": "identifier",
-        }
-        metadata["county_name"] = {
-            "name": "county_name",
-            "description": "County name from the county FIPS lookup. Use for geographic filters and grouping.",
-            "semantic_type": "categorical",
-            "role": "derived_lookup",
-            "query_value_type": "label",
-            "query_guidance": "Use the county name rather than the FIPS code for user-facing filters.",
-            "published_values": [
-                {"raw": county["name"], "code": county["fips"], "label": county["name"]}
-                for county in self.manifest["scope"].get("counties", ())
-            ],
-        }
-        return [metadata[name] for name in self.queryable_columns]
+        return build_prompt_schema(
+            fields=self.fields,
+            companion_scope=self.scope,
+            dataset_scope=self.manifest["scope"],
+            companion_columns=self._companion_columns,
+            queryable_columns=self.queryable_columns,
+        )
 
     def validate_database_schema(self, connection: sqlite3.Connection) -> None:
         objects = connection.execute(

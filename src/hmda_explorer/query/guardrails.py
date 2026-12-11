@@ -11,10 +11,8 @@ from sqlglot.errors import ParseError
 from sqlglot.tokens import TokenType, Tokenizer
 
 from ..providers.contract import QueryPlanValidationError
+from ..schema import APPLICATION_VIEW
 from .query_plan import QueryPlan
-
-
-APPLICATION_VIEW = "v_hmda_applications"
 
 DEFAULT_DENIED_FUNCTIONS = frozenset(
     {

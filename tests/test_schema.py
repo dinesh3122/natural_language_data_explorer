@@ -5,7 +5,17 @@ from pathlib import Path
 
 import pytest
 
-from hmda_explorer.schema import SchemaCatalog, SchemaError, load_schema
+from hmda_explorer.schema import (
+    APPLICATION_VIEW,
+    INTERNAL_NORMALIZED_COLUMNS,
+    NORMALIZED_TABLE,
+    RAW_TABLE,
+    SchemaCatalog,
+    SchemaError,
+    companion_columns,
+    expected_normalized_columns,
+    load_schema,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +52,32 @@ def test_catalog_exposes_only_curated_application_columns(catalog: SchemaCatalog
     for field in ("lien_status", "hoepa_status"):
         assert field not in columns
         assert f"{field}_label" in columns
+
+
+def test_companion_descriptors_drive_storage_and_prompt_columns(catalog: SchemaCatalog):
+    descriptors = companion_columns(catalog.scope)
+    normalized_types = dict(expected_normalized_columns(catalog.manifest))
+    prompt_fields = {field["name"]: field for field in catalog.prompt_schema()}
+
+    for descriptor in descriptors:
+        assert normalized_types[descriptor.name] == descriptor.sql_type
+        assert prompt_fields[descriptor.name]["role"] == descriptor.role
+
+    age_status = next(
+        item for item in descriptors if item.name == "ageapplicant_status"
+    )
+    assert age_status.status_sources == ("value_status_fields",)
+    assert "county_name" in prompt_fields
+
+
+def test_database_object_names_are_shared_by_consumers():
+    from hmda_explorer.data import bootstrap, validation
+    from hmda_explorer.query import guardrails
+
+    assert bootstrap.INTERNAL_NORMALIZED_COLUMNS is INTERNAL_NORMALIZED_COLUMNS
+    assert bootstrap.RAW_TABLE == validation.RAW_TABLE == RAW_TABLE
+    assert bootstrap.NORMALIZED_TABLE == validation.NORMALIZED_TABLE == NORMALIZED_TABLE
+    assert bootstrap.APPLICATION_VIEW == guardrails.APPLICATION_VIEW == APPLICATION_VIEW
 
 
 def test_catalog_prompt_schema_contains_dictionary_semantics(catalog: SchemaCatalog):
