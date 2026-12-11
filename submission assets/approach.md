@@ -17,4 +17,4 @@ I chose a lightweight pipeline built around SQLite, FastAPI, and hosted models. 
 
 ## Model choice and next steps
 
-I benchmarked several models and chose Terra because, among the models I tested, it was the least expensive with the smallest benchmark degradation. I considered using an open-source model and fine-tuning it on SQL tasks, but did not have time to complete that work.
+I benchmarked several models and chose Terra because, among the models I tested, it was the least expensive with the smallest benchmark degradation. I considered using an open-source model and fine-tuning it on natural language to SQL tasks, but did not have time to complete that work.
