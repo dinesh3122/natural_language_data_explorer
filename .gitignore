@@ -233,3 +233,7 @@ evals/results/v1-baseline/*
 !evals/results/v1-baseline/config.json
 !evals/results/v1-baseline/report.md
 !evals/results/v1-baseline/review.json
+
+# Local HMDA datasets and generated data artifacts; keep the data dictionary.
+/data/*
+!/data/hmda_lar_dictionary_2024.json
