@@ -1,0 +1,167 @@
+{
+  "journal_sha256": "70283fa0e493755768ba318fea06d54213e8182bbe5b051197ce8e9a3944e960",
+  "reviewer": "Single Codex review of route-correct turns against the frozen task, SQL, result, formatter input, and delivered answer.",
+  "turns": {
+    "Q03": {
+      "answer_correct": true,
+      "sql_correct": false,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "The empty result under an inclusive cutoff also establishes the correct final answer for the strictly greater cutoff. The SQL comparison used the wrong boundary."
+    },
+    "Q01": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q06": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q07": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q09": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q11": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q15": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q19": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q20": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q21": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q27": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q26": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q25": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q28": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q36": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q39": {
+      "answer_correct": true,
+      "sql_correct": false,
+      "formatter_sufficient": true,
+      "note": "The county averages matched on this snapshot. Replacing missing inputs with zero fails the instruction to average available numeric values separately."
+    },
+    "Q42": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "R01": {
+      "answer_correct": true
+    },
+    "R02": {
+      "answer_correct": true
+    },
+    "R04": {
+      "answer_correct": true
+    },
+    "Q60": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "R06": {
+      "answer_correct": true
+    },
+    "R07": {
+      "answer_correct": true
+    },
+    "R09": {
+      "answer_correct": true
+    },
+    "R08": {
+      "answer_correct": true
+    },
+    "C03": {
+      "answer_correct": false,
+      "note": "The clarification asked for a threshold and omitted whether equality counts."
+    },
+    "C01": {
+      "answer_correct": true
+    },
+    "C02": {
+      "answer_correct": true
+    },
+    "C02-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "C04": {
+      "answer_correct": true
+    },
+    "C06": {
+      "answer_correct": true
+    },
+    "C05": {
+      "answer_correct": true
+    },
+    "C07": {
+      "answer_correct": true
+    },
+    "C09": {
+      "answer_correct": false,
+      "note": "The clarification requested a threshold but omitted the treatment of binned values and the denominator."
+    },
+    "C08": {
+      "answer_correct": true
+    },
+    "C10": {
+      "answer_correct": false,
+      "note": "The comparison metric was addressed. The response omitted the ethnicity definition."
+    },
+    "C10-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    }
+  }
+}

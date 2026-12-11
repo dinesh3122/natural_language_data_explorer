@@ -48,6 +48,10 @@ tracked under `results/v1-baseline/`. All other generated run directories under
 The matched Terra comparison scored 79/80 first responses and 10/10 follow-ups,
 leading to the Terra default decision recorded in [DECISIONS.MD](../docs/DECISIONS.MD#d-045--set-gpt-61-terra-as-the-default-openai-model). The local comparison run is named `openai-gpt-6.1-terra-matched`; its generated output is ignored and is not part of the tracked baseline.
 
+## Existing model comparisons
+
+- [Qwen3.5 comparison and Modal run reports](results/modal-qwen3.5-comparison.md), including earlier pilot reports.
+
 ## Run a live baseline
 
 From the repository root, bootstrap the database and configure the provider and embedding credentials as described in the [project README](../README.md). The following command checks readiness and the source fingerprint, runs each frozen question once using normal production retry settings, and writes a report. Use a new output directory for each run. On macOS installations where Python lacks a default trust bundle, set `SSL_CERT_FILE=/etc/ssl/cert.pem` for the command.

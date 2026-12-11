@@ -1,0 +1,167 @@
+{
+  "journal_sha256": "45014b32911364ab3c048c06d39be345065cbbacce069561bb0bc5962ddc633e",
+  "reviewer": "Single Codex review of route-correct turns against the frozen task, SQL, result, formatter input, and delivered answer.",
+  "turns": {
+    "Q03": {
+      "answer_correct": false,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": false,
+      "note": "The query correctly searched above $500 million. The answer extended the empty result to loans exactly equal to the cutoff without evidence."
+    },
+    "Q02": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q05": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q07": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q10": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q13": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q18": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q17": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q21": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q24": {
+      "answer_correct": false,
+      "sql_correct": false,
+      "formatter_sufficient": true,
+      "note": "Filtering out nonnumeric charges removed the exempt and dictionary-value groups."
+    },
+    "Q25": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q28": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q33": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q34": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q38": {
+      "answer_correct": false,
+      "sql_correct": false,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "The query grouped by county and omitted the county names from its projection. The writer acknowledged the missing identifiers."
+    },
+    "Q42": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q46": {
+      "answer_correct": false,
+      "sql_correct": false,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "The denominator contained only originations. Both county denial rates were overstated."
+    },
+    "Q53": {
+      "answer_correct": false,
+      "sql_correct": false,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "The query counted exact numeric ratios alongside closed reported bands."
+    },
+    "R01": {
+      "answer_correct": true
+    },
+    "R02": {
+      "answer_correct": true
+    },
+    "R03": {
+      "answer_correct": true
+    },
+    "R04": {
+      "answer_correct": true
+    },
+    "R06": {
+      "answer_correct": true
+    },
+    "R07": {
+      "answer_correct": true
+    },
+    "R09": {
+      "answer_correct": true
+    },
+    "R10": {
+      "answer_correct": true
+    },
+    "C01": {
+      "answer_correct": true
+    },
+    "C01-follow": {
+      "answer_correct": false,
+      "sql_correct": false,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "The query compared a literal column name to the status value. It returned zero for a field with 1,128 exempt applications."
+    },
+    "C03": {
+      "answer_correct": false
+    },
+    "C03-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "C02": {
+      "answer_correct": true
+    },
+    "C02-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "C05": {
+      "answer_correct": true
+    },
+    "C06": {
+      "answer_correct": true
+    },
+    "C09": {
+      "answer_correct": false
+    }
+  }
+}

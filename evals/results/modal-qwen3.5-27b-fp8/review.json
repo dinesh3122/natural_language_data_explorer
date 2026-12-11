@@ -1,0 +1,334 @@
+{
+  "journal_sha256": "c47efd9f6c28b13f4f315848ecbc2600c55d468f090276d8b7f02a4e7c494b37",
+  "reviewer": "Single Codex review of route-correct turns against the frozen task, SQL, result, formatter input, and delivered answer.",
+  "turns": {
+    "Q02": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q01": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q03": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q05": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q04": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q06": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q07": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q09": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q08": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q10": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q12": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q11": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q13": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q15": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q14": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q16": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q17": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q18": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q19": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q20": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q21": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q22": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q23": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q24": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q25": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q27": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "Q26": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q28": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q29": {
+      "answer_correct": false,
+      "sql_correct": false,
+      "formatter_sufficient": true,
+      "note": "The query split totals by both loan type and lien position. The user requested one pair of counts per loan type."
+    },
+    "Q31": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q33": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q34": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q36": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q38": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q41": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q40": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q42": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q43": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q44": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q45": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q46": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q50": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q53": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "Q54": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "R01": {
+      "answer_correct": true
+    },
+    "R02": {
+      "answer_correct": true
+    },
+    "R03": {
+      "answer_correct": true
+    },
+    "R04": {
+      "answer_correct": true
+    },
+    "Q58": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "R06": {
+      "answer_correct": true
+    },
+    "R07": {
+      "answer_correct": true
+    },
+    "Q60": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "note": "The answer gave the correct percentage with its supporting counts. Those extra columns missed the strict projection check."
+    },
+    "R09": {
+      "answer_correct": true
+    },
+    "R10": {
+      "answer_correct": true
+    },
+    "C01": {
+      "answer_correct": true
+    },
+    "C01-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "C02": {
+      "answer_correct": true
+    },
+    "C02-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "C03": {
+      "answer_correct": false,
+      "note": "The clarification asked for the dollar cutoff and omitted whether equality counts."
+    },
+    "C03-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "C04": {
+      "answer_correct": true
+    },
+    "C04-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "C07": {
+      "answer_correct": true
+    },
+    "C06": {
+      "answer_correct": true
+    },
+    "C06-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "C09": {
+      "answer_correct": false,
+      "note": "The clarification asked about the cutoff and missing values but left treatment of reported DTI bands unresolved."
+    },
+    "C09-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    },
+    "C10": {
+      "answer_correct": false,
+      "note": "The response asked about the outcome measure and left the ethnicity definition unspecified."
+    },
+    "C10-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true
+    }
+  }
+}

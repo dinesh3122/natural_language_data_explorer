@@ -17,4 +17,19 @@ I chose a lightweight pipeline built around SQLite, FastAPI, and hosted models. 
 
 ## Model choice and next steps
 
-I benchmarked several models and chose Terra because, among the models I tested, it was the least expensive with the smallest benchmark degradation. I considered using an open-source model and fine-tuning it on natural language to SQL tasks, but did not have time to complete that work.
+I chose GPT-6.1 Terra because it stayed closest to the GPT-6.1 Sol baseline among the alternative models in the completed, reviewed runs. The table compares final first-turn responses and scripted follow-ups; deltas are changes in correct responses relative to the baseline. Exact-table scores count the 60 answerable query cases.
+
+| Model | First-turn responses (Δ) | Follow-ups (Δ) | Exact query tables |
+|---|---:|---:|---:|
+| GPT-6.1 Sol — baseline ([report](../evals/results/v1-baseline/report.md)) | 80/80 (baseline) | 10/10 (baseline) | 54/60 |
+| GPT-6.1 Sol — comparison pass | 80/80 (+0) | 10/10 (+0) | 55/60 |
+| GPT-6.1 Terra | 79/80 (−1) | 10/10 (+0) | 55/60 |
+| GPT-6 Luna | 68/80 (−12) | 9/10 (−1) | 49/60 |
+| Qwen3.5 27B FP8 ([report](../evals/results/modal-qwen3.5-27b-fp8/report.md)) | 58/80 (−22) | 7/10 (−3) | 44/60 |
+| GPT-5.4 mini | 56/80 (−24) | 4/10 (−6) | 39/60 |
+| GPT-5.4 nano | 44/80 (−36) | 3/10 (−7) | 26/60 |
+| Qwen3.5 9B ([report](../evals/results/modal-qwen3.5-9b/report.md)) | 32/80 (−48) | 2/10 (−8) | 17/60 |
+| Qwen3.5 4B ([report](../evals/results/modal-qwen3.5-4b/report.md)) | 25/80 (−55) | 2/10 (−8) | 13/60 |
+| Qwen3.5 2B ([report](../evals/results/modal-qwen3.5-2b/report.md)) | 3/80 (−77) | 0/10 (−10) | 0/60 |
+
+These are single-pass results. The Qwen runs used Modal-hosted checkpoints; cost and latency are omitted because serving conditions differ. Incomplete pilot runs and runs without a completed review are excluded. I considered fine-tuning an open model on natural-language-to-SQL tasks, but did not have time to complete that work.

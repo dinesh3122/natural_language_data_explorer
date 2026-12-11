@@ -225,7 +225,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Generated benchmark runs; keep only the reviewed baseline versioned.
+# Generated benchmark runs; retain the reviewed baseline and archived Qwen evaluations.
 evals/results/*
 !evals/results/v1-baseline/
 evals/results/v1-baseline/*
@@ -233,6 +233,19 @@ evals/results/v1-baseline/*
 !evals/results/v1-baseline/config.json
 !evals/results/v1-baseline/report.md
 !evals/results/v1-baseline/review.json
+!evals/results/modal-qwen3.5-comparison.md
+!evals/results/modal-qwen3.5-27b-fp8/
+!evals/results/modal-qwen3.5-27b-fp8/**
+!evals/results/modal-qwen3.5-2b/
+!evals/results/modal-qwen3.5-2b/**
+!evals/results/modal-qwen3.5-4b/
+!evals/results/modal-qwen3.5-4b/**
+!evals/results/modal-qwen3.5-9b/
+!evals/results/modal-qwen3.5-9b/**
+!evals/results/qwen-3.5-9b-pilot/
+!evals/results/qwen-3.5-9b-pilot/**
+!evals/results/qwen-3.8-27b-pilot/
+!evals/results/qwen-3.8-27b-pilot/**
 
 # Local HMDA datasets and generated data artifacts; keep the data dictionary.
 /data/*

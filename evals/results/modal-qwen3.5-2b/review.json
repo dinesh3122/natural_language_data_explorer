@@ -1,0 +1,29 @@
+{
+  "journal_sha256": "c0ae75b9a53a576b3182d5d3ae582a948378e1c69fda4b0cf37d12f958695b64",
+  "reviewer": "Single Codex review of route-correct turns against the frozen task, SQL, result, formatter input, and delivered answer.",
+  "turns": {
+    "Q43": {
+      "answer_correct": false,
+      "sql_correct": false,
+      "formatter_sufficient": true,
+      "note": "The query looked for Home purchase in the application outcome field and falsely reported that no records matched."
+    },
+    "R01": {
+      "answer_correct": true
+    },
+    "R02": {
+      "answer_correct": true
+    },
+    "R04": {
+      "answer_correct": true
+    },
+    "C07": {
+      "answer_correct": false,
+      "note": "The response asked for the metric but recommended a nonexistent field and asked the user to choose a county after the user specified both."
+    },
+    "C10": {
+      "answer_correct": false,
+      "note": "The response asked about the outcome metric and which application outcomes to include. It did not resolve how to identify Hispanic applicants."
+    }
+  }
+}
