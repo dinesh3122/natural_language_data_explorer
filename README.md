@@ -1,3 +1,4 @@
+
 # HMDA natural-language data explorer
 
 Ask questions in plain language about 2024 mortgage applications in Los Angeles
@@ -10,6 +11,9 @@ the SQL, and returns the results with a grounded explanation.
 - **Default model:** OpenAI `gpt-6.1-terra`; provider and model are configurable.
 - **Safety:** Generated SQL is checked against the application schema and run
   through a read-only SQLite connection.
+
+## Demo
+https://github.com/user-attachments/assets/17f86dc4-6a7d-4dbb-ab12-75b0a41d0ee9
 
 ## Run locally
 
