@@ -4,13 +4,13 @@ This is the decision record for choices that materially affect safety, reproduci
 
 ## D-001 — Use SQLite for the demo database
 
-Status: `Accepted` · Date: 2026-12-09
+Status: `Superseded by D-033` · Date: 2026-12-09
 
 The supplied dataset is a bounded local subset of about 209,000 rows and the take-home needs a reproducible local demo. SQLite avoids unnecessary service setup while providing SQL, indexes, and typed companion columns. Database creation uses a dedicated bootstrap path; query execution uses a separate read-only connection where practical. PostgreSQL remains a production option if concurrency, permissions, or scale require it.
 
 ## D-002 — Preserve raw values and expose a semantic layer
 
-Status: `Accepted` · Date: 2026-12-09
+Status: `Accepted for dataset-capability checks; status/range clarification rules superseded by D-037` · Date: 2026-12-09
 
 HMDA fields combine numeric values, codes, sentinels, ranges, and blanks. Keep lossless raw values for provenance, then expose normalized fields, nullable numeric companions, status fields, range bounds, and decoded labels. Never turn `NA`, `Exempt`, or not-applicable values into zero. This costs transformation and metadata work but prevents false arithmetic and makes model behavior more inspectable.
 
@@ -195,19 +195,20 @@ clarification behavior is covered by an Ollama adapter regression test.
 
 ## D-018 — Run deterministic preflight before provider generation
 
-Status: `Accepted` · Date: 2026-12-09
+Status: `Accepted for dataset-capability checks; status/range rules superseded by D-037` · Date: 2026-12-09
 
-Run a narrow, metadata-driven preflight layer before schema retrieval or Ollama.
-The layer checks the known dataset scope, unsupported month/date granularity,
-ambiguous field-specific statuses such as “exempt,” and range-average
-interpretations. It returns a structured clarification without calling the
-provider or executor when the question cannot be safely interpreted.
+Run a narrow, metadata-driven preflight layer before schema retrieval or the
+provider. The layer checks the known dataset scope and unsupported month/date
+granularity. It returns a structured clarification without calling the provider
+or executor when the dataset cannot answer the question as asked. Status terms
+and range-average interpretations are left to the provider, which receives the
+retrieved field descriptions and can state an assumption or ask for clarification.
 
-Preflight rules are intentionally conservative and versioned. They do not
-attempt general natural-language understanding, generate SQL, or replace the
-full provider and SQL validation layers. The full schema remains the source of
-truth; the preflight layer only prevents avoidable model calls and clarifies
-known dataset limitations.
+Preflight rules are intentionally narrow and versioned. They do not attempt
+general natural-language understanding, generate SQL, or replace the full
+provider and SQL validation layers. The full schema remains the source of truth;
+the preflight layer only prevents avoidable model calls for known dataset
+limitations.
 
 Evidence: `src/hmda_explorer/query/preflight.py`,
 `src/hmda_explorer/query/preflight_rules.py`, and the preflight/query-service
@@ -338,7 +339,7 @@ Evidence: `src/hmda_explorer/query/guardrails.py` and
 
 ## D-024 — Keep hard SQL safety controls minimal and explicit
 
-Status: `Accepted` · Date: 2026-12-09
+Status: `Superseded by D-033` · Date: 2026-12-09
 
 Use SQLGlot to enforce the minimum safety boundary: one SQLite statement, only
 `SELECT`/`WITH ... SELECT`, curated table and column allowlists, explicit denial
@@ -489,7 +490,7 @@ tests.
 
 ## D-032 — Keep hard SQL guardrails minimal and enforce the dataset boundary
 
-Status: `Accepted` · Date: 2026-12-10
+Status: `Superseded by D-033` · Date: 2026-12-10
 
 Keep the hard SQL boundary focused on properties the application can verify
 reliably: one read-only SQL statement, approved views/columns, safe SQLGlot
@@ -507,13 +508,33 @@ to improve semantic correctness instead.
 
 Because this application is intentionally scoped to the supplied dataset, add
 a strict scope check for explicit predicates: `activity_year` may only select
-2024, while `county_name` and `county_code` may only select Los Angeles or
-Santa Barbara. Only equality and `IN` predicates are accepted for these scope
-fields; ranges, `LIKE`, negation, and other ambiguous scope expressions are
-rejected rather than silently broadening the dataset.
+2024, while the application-facing `county_name` may only select Los Angeles or
+Santa Barbara. The source `county_code` remains ingestion/audit data and is not
+exposed in the application view. Only equality and `IN` predicates are accepted
+for scope fields; ranges, `LIKE`, negation, and other ambiguous scope
+expressions are rejected rather than silently broadening the dataset.
 
 Evidence: `src/hmda_explorer/query/guardrails.py`,
 `tests/test_guardrails.py`, and the data-backed smoke suite.
+
+## D-033 — Keep the guardrail boundary limited to the stated threat cases
+
+Status: `Accepted` · Date: 2026-12-10
+
+Refactor the SQL guardrail contract to cover only the requested threat cases:
+read-only single-statement execution, locking/mutating reads, unknown tables
+and system catalogs, dangerous function families, SQL-smuggling and malformed
+or oversized input, join/subquery depth, result-size caps, user-question
+validity, and the fixed 2024 Los Angeles/Santa Barbara data scope. Apply the
+row cap by rewriting unbounded non-scalar reads. Do not add column allowlists,
+raw-code hiding, offset limits, CTE/window limits, or other semantic policies
+to this safety layer.
+
+This keeps safety failures explainable and prevents analytical SQL from being
+rejected for reasons outside the product's explicit guardrail contract.
+
+Evidence: `src/hmda_explorer/query/guardrails.py`,
+`src/hmda_explorer/query/service.py`, and `tests/test_guardrails.py`.
 
 ## D-034 — Hide raw source fields from the application query surface
 
@@ -532,6 +553,53 @@ with their typed companions during retrieval or SQL generation.
 
 Evidence: `src/hmda_explorer/schema.py`, `src/hmda_explorer/data/bootstrap.py`,
 `data/application_schema.csv`, and the schema/bootstrap tests.
+
+## D-035 — Resolve field ambiguity with structured user choices
+
+Status: `Superseded for default retrieval ambiguity handling by D-037; explicit field selection remains supported` · Date: 2026-12-10
+
+When schema retrieval cannot distinguish among related fields, return stable
+field IDs, user-facing labels, and role descriptions as clarification options.
+The UI renders those options as buttons and sends the selected ID with the
+original question. The service validates the ID against the curated schema and
+uses it to build schema context directly, instead of rerunning ambiguous
+embedding/lexical retrieval on the user's response.
+
+This keeps embeddings responsible for candidate discovery while making the
+final numeric/status/label choice deterministic and auditable.
+
+Evidence: `src/hmda_explorer/query/schema_retrieval.py`,
+`src/hmda_explorer/query/service.py`, `src/hmda_explorer/api/router.py`,
+`src/hmda_explorer/ui/app.py`, and the retrieval/API/service tests.
+
+## D-037 — Prefer model interpretation over routine clarification
+
+Status: `Accepted` · Date: 2026-12-10
+
+Keep deterministic clarification only for dataset capabilities the application
+can establish without interpretation: unsupported years, unsupported counties,
+and month/date granularity that the annual source cannot answer. Do not stop on
+generic status terms such as “missing” or “exempt,” or on range questions such
+as average applicant age. The provider receives the retrieved descriptions,
+status companions, range bounds, and query guidance so it can select a field,
+state an assumption, or ask a targeted clarification when necessary.
+
+Schema retrieval must never block solely because its top candidates are close.
+It returns the top individual fields to the provider and records a soft
+`ambiguous` signal for diagnostics and future evaluation. The existing explicit
+`field_selection` path remains available for a user or UI to override retrieval
+when desired, but it is not the default response to ordinary ambiguity.
+
+This reduces unnecessary round trips and lets the model use the complete
+question plus field descriptions to resolve common requests. The tradeoff is
+that some semantic mistakes move from deterministic preflight into provider
+generation and must be measured in the evaluation harness. SQLGlot validation,
+read-only execution, identifier allowlists, and strict 2024/county scope
+guardrails remain unchanged.
+
+Evidence: `src/hmda_explorer/query/preflight.py`,
+`src/hmda_explorer/query/schema_retrieval.py`, `tests/test_preflight.py`,
+`tests/test_schema_retrieval.py`, and the query-service tests.
 
 ## D-029 — Use provider-grounded answer synthesis after execution
 
@@ -620,7 +688,7 @@ catalog. Describe reporting states, numeric measures and units, decoded text
 categories, lower and upper endpoints, open-ended ranges, and yes/no flags
 according to what users can query. Include HMDA source definitions for numeric
 and decoded-label companions and example values for categorical fields. The
-provider prompt uses the same catalog description.
+provider prompt and clarification choices use the same catalog description.
 
 Sharing a base-field description across companions emphasizes the subject at
 the expense of the column's intended use. A role-specific description keeps

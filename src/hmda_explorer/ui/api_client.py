@@ -52,11 +52,14 @@ class HMDAApiClient:
         question: str,
         *,
         request_id: str | None = None,
+        field_selection: str | None = None,
         conversation: list[Mapping[str, str]] | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {"question": question}
         if request_id is not None:
             payload["request_id"] = request_id
+        if field_selection is not None:
+            payload["field_selection"] = field_selection
         if conversation:
             payload["conversation"] = list(conversation)
         return self._request("POST", "/api/v1/query", json=payload, raise_on_error=True)

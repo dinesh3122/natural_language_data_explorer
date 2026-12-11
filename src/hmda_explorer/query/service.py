@@ -21,9 +21,18 @@ from ..providers.contract import (
 from .query_plan import QueryKind, Scalar
 from .answer_formatter import AnswerFormatter
 from .executor import ExecutionResult, ReadOnlyExecutor
-from .guardrails import GuardrailError, GuardrailPolicy, validate_query_plan
+from .guardrails import (
+    GuardrailError,
+    GuardrailPolicy,
+    QuestionValidationError,
+    validate_query_plan,
+    validate_question,
+)
 from .preflight import PreflightChecker
-from .schema_retrieval import SchemaRetriever, create_schema_retriever
+from .schema_retrieval import (
+    SchemaRetriever,
+    create_schema_retriever,
+)
 
 
 class QueryServiceInputError(ValueError):
@@ -40,6 +49,7 @@ class QueryServiceResponse:
     parameters: Mapping[str, Scalar] = field(default_factory=dict)
     assumptions: tuple[str, ...] = ()
     clarification: str | None = None
+    clarification_options: tuple[Mapping[str, str], ...] = ()
     refusal_reason: str | None = None
     columns: tuple[str, ...] = ()
     rows: tuple[tuple[Any, ...], ...] = ()
@@ -98,6 +108,7 @@ class QueryService:
         *,
         request_id: str | None = None,
         conversation: Sequence[ConversationMessage] = (),
+        field_selection: str | None = None,
     ) -> QueryServiceResponse:
         question = self._validate_question(question)
         request_id = self._request_id(request_id)
@@ -111,13 +122,24 @@ class QueryService:
                 answer=preflight.clarification,
                 clarification=preflight.clarification,
             )
-        retrieval = (
-            self.schema_retriever.retrieve(
+        retrieved_schema = None
+        retrieval = None
+        if field_selection is not None:
+            field_selection = self._validate_field_selection(field_selection)
+            if self.schema_retriever is not None:
+                retrieved_schema = self.schema_retriever.schema_for_fields(
+                    (field_selection,)
+                )
+            else:
+                retrieved_schema = tuple(
+                    field
+                    for field in self.catalog.prompt_schema()
+                    if field.get("name") == field_selection
+                )
+        elif self.schema_retriever is not None:
+            retrieval = self.schema_retriever.retrieve(
                 self._retrieval_question(question, conversation)
             )
-            if self.schema_retriever is not None
-            else None
-        )
         if retrieval is not None and retrieval.decision == "clarification":
             return QueryServiceResponse(
                 request_id=request_id,
@@ -125,13 +147,25 @@ class QueryService:
                 kind="clarification",
                 answer=retrieval.clarification,
                 clarification=retrieval.clarification,
+                clarification_options=tuple(
+                    {
+                        "id": option.id,
+                        "label": option.label,
+                        "description": option.description,
+                    }
+                    for option in retrieval.clarification_options
+                ),
             )
         provider_request = ProviderRequest.from_catalog(
             request_id=request_id,
             question=question,
             catalog=self.catalog,
             max_result_rows=self.max_result_rows,
-            schema=None if retrieval is None else retrieval.schema,
+            schema=(
+                retrieved_schema
+                if retrieved_schema is not None
+                else None if retrieval is None else retrieval.schema
+            ),
             conversation=conversation,
         )
         provider_result = self.provider.generate(provider_request)
@@ -224,14 +258,28 @@ class QueryService:
         return ReadinessReport(status="ready" if ready else "not_ready", checks=checks)
 
     def _validate_question(self, question: str) -> str:
-        if not isinstance(question, str) or not question.strip():
-            raise QueryServiceInputError("question must be a non-empty string")
-        question = question.strip()
-        if len(question) > self.max_question_length:
-            raise QueryServiceInputError(
-                f"question exceeds {self.max_question_length} characters"
+        try:
+            return validate_question(
+                question,
+                max_length=self.max_question_length,
             )
-        return question
+        except QuestionValidationError as error:
+            raise QueryServiceInputError(error.message) from error
+
+    def _validate_field_selection(self, field_selection: str) -> str:
+        if not isinstance(field_selection, str) or not field_selection.strip():
+            raise QueryServiceInputError(
+                "field_selection must be a non-empty schema field name"
+            )
+        field_selection = field_selection.strip()
+        available = {
+            str(field.get("name")) for field in self.catalog.prompt_schema()
+        }
+        if field_selection not in available:
+            raise QueryServiceInputError(
+                "field_selection is not a valid clarification option"
+            )
+        return field_selection
 
     @staticmethod
     def _validate_conversation(

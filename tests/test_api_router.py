@@ -14,9 +14,11 @@ class StubService:
         self.response = response
         self.error = error
         self.conversation = None
+        self.field_selection = None
 
-    def run(self, question, request_id=None, conversation=()):
+    def run(self, question, request_id=None, conversation=(), field_selection=None):
         self.conversation = conversation
+        self.field_selection = field_selection
         if self.error:
             raise self.error
         return self.response
@@ -101,16 +103,13 @@ def test_api_redacts_provider_timeout_details():
 
 
 def test_api_includes_rejected_sql_in_query_plan_validation_error():
-    rejected_sql = (
-        "SELECT COUNT(*) FROM v_hmda_applications "
-        "WHERE co = 'Hispanic or Latino'"
-    )
+    rejected_sql = "SELECT COUNT(*) FROM unknown_table"
     client = TestClient(
         create_app(
             StubService(
                 error=GuardrailError(
-                    "unknown_column",
-                    "Column is not allowlisted: co",
+                    "unknown_table",
+                    "Table is not allowlisted: unknown_table",
                     sql=rejected_sql,
                 )
             )
@@ -120,7 +119,7 @@ def test_api_includes_rejected_sql_in_query_plan_validation_error():
     response = client.post("/api/v1/query", json={"question": "Hispanic share"})
 
     assert response.status_code == 422
-    assert response.json()["error"]["code"] == "unknown_column"
+    assert response.json()["error"]["code"] == "unknown_table"
     assert response.json()["error"]["sql"] == rejected_sql
 
 
@@ -153,6 +152,22 @@ def test_api_forwards_natural_language_conversation_context():
         ("user", "How many applications were approved?"),
         ("assistant", "There were 12 applications."),
     ]
+
+
+def test_api_forwards_structured_field_selection():
+    service = StubService(response=response())
+    client = TestClient(create_app(service))
+
+    result = client.post(
+        "/api/v1/query",
+        json={
+            "question": "How many applications had an interest rate above 9?",
+            "field_selection": "interest_rate_numeric",
+        },
+    )
+
+    assert result.status_code == 200
+    assert service.field_selection == "interest_rate_numeric"
 
 
 def test_api_rejects_more_than_five_conversation_exchanges():

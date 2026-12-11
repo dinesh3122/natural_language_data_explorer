@@ -87,9 +87,10 @@ This is preferable to one generic schema query because it makes the important di
    parameters, assumptions, failures, refusals, and diagnostics are excluded.
 2. The API creates a request ID and checks request size and service health. It
    validates the bounded conversation as alternating user/assistant messages.
-3. The query service runs deterministic preflight checks for dataset scope,
-   unsupported time granularity, ambiguous status terms, and range semantics.
-   A clarification response stops the request before the provider is called.
+3. The query service runs deterministic preflight checks only for dataset scope
+   and unsupported time granularity. A clarification response stops the request
+   before the provider is called only when the dataset cannot answer the
+   question as asked.
 4. The query service retrieves a compact schema context for the current question
    plus prior user questions using one retrieval document per application field.
    Each document starts with the column's intended SQL use or reporting
@@ -100,6 +101,12 @@ This is preferable to one generic schema query because it makes the important di
    RRF with `k=60`; the top 20 individual fields are selected. The full catalog
    defines the SQLite application view, and the retrieved fields provide the
    prompt context.
+   If field ranking is ambiguous, the retriever marks that result as a soft
+   signal but still sends the top-ranked fields and their descriptions to the
+   provider. The provider can use the question and schema context to infer the
+   intended field or return a clarification. A UI selection remains an
+   optional override that bypasses reranking and rebuilds schema context
+   directly for the selected field.
 5. The provider receives the current question, bounded historical context,
    SQLite dialect, data coverage, compact semantic schema, status semantics,
    allowed operations, and result budget. Historical context is explicitly
@@ -124,38 +131,34 @@ This is preferable to one generic schema query because it makes the important di
 
 ## Guardrails and trust boundaries
 
-The initial policy permits a bounded `SELECT` subset against the curated view:
-approved columns, parameterized filters, grouping, aggregations, ordering,
-bounded `LIMIT` clauses, and explicitly enabled joins, non-recursive CTEs,
-subqueries, and window functions. SQLGlot parses SQL using the SQLite dialect
-and the policy inspects the resulting AST; regex is not used as the SQL parser
-or security boundary. The policy rejects multiple statements, comments or
-obfuscation used to bypass policy, unknown identifiers, writes and DDL,
-explicitly dangerous functions, unbounded results, malformed SQL, and
-unsupported dialect features. Standard SQLite functions are accepted by
-default; the denylist blocks file/system access, extension loading, and other
-explicitly unsafe operations. A stricter allowlist can still be supplied for a
-deployment that needs it.
+The policy permits analytical `SELECT` statements against the curated view and
+uses SQLGlot's SQLite AST as the SQL security boundary. It rejects multiple
+statements, SQL-smuggling markers/comments, writes and DDL, locking or
+mutating reads, unknown tables, system catalogs, dangerous file/system/link/
+sleep/administrative functions, malformed or oversized SQL, and excessive join
+or subquery depth. It does not enforce a column allowlist or other semantic
+column preferences. Standard SQLite functions are accepted by default; the
+denylist covers the explicitly dangerous families.
 Numeric constants used for fixed query structure and arithmetic are allowed,
 including values such as `0`, `1`, `100`, `100.0`, and `2024`. SQL constants
 `NULL`, `TRUE`, and `FALSE` are also allowed. String literals are accepted for
 the local demo, while the provider is still instructed to prefer named
 parameters for user-provided strings, dates, categories, and thresholds.
-`LIMIT` and `OFFSET` are parsed as bounded integers and checked against their
-policy maxima. The current provider still emits SQL directly; a deterministic
-intermediate-representation compiler remains the preferred future way to
-automate parameter placement.
+`LIMIT` values are bounded, and an unbounded non-scalar read is rewritten with
+the policy maximum row limit. `OFFSET` is not independently restricted. The
+current provider still emits SQL directly; a deterministic intermediate-
+representation compiler remains the preferred future way to automate
+parameter placement.
 The default allowlist contains the curated application view; the policy is
 configurable so additional curated sources can be added deliberately later.
-Raw coded categorical columns are rejected with a specific guardrail error even
-if a caller attempts to name them directly. Categorical value-domain matching is
-not a hard SQL safety check: the dictionary can describe labels without fully
-enumerating every valid or derived value, and an over-strict domain check can
-reject otherwise safe analysis. Correctness is covered by the evaluation suite.
+Column-label preferences and categorical value-domain matching are not hard SQL
+safety checks; correctness is covered by the evaluation suite.
 The dataset boundary is hard: explicit `activity_year` predicates must select
-2024, and explicit `county_name`/`county_code` predicates may select only Los
-Angeles or Santa Barbara. Scope predicates must use equality or `IN`; ambiguous
-or out-of-scope scope filters are rejected before execution.
+2024, and explicit `county_name` predicates may select only Los Angeles or Santa
+Barbara. The source `county_code` is not exposed in the application view; a
+generated query naming it is rejected as an unknown column. Scope predicates
+must use equality or `IN`; ambiguous or out-of-scope scope filters are rejected
+before execution.
 
 When validation fails after provider generation, the API returns the rejected
 SQL alongside the guardrail code and message. The UI labels it “Rejected SQL
@@ -215,8 +218,8 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
 - `src/hmda_explorer/query/schema_retrieval.py`: builds semantic retrieval
   documents from the HMDA manifest, verifies field metadata, ranks individual
   fields with FTS5/BM25 plus cached Cohere embeddings, fuses rankings with RRF,
-  detects low-confidence ambiguity, and compacts the provider schema without
-  changing the full validation catalog.
+  records low-confidence ambiguity as an advisory signal and compacts the
+  provider schema without changing the full validation catalog.
 - `src/hmda_explorer/data/embeddings.py` and
   `scripts/generate_hmda_embeddings.py`: build the committed, recoverable
   column-vector cache from the tracked CSV and dictionary JSON. Document

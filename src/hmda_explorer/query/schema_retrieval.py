@@ -22,7 +22,7 @@ DEFAULT_COLUMN_EMBEDDINGS = DATA_DIR / "hmda_column_embeddings.csv"
 DEFAULT_EMBEDDING_MODEL = "embed-v5.0-pro"
 DEFAULT_EMBEDDING_DIMENSION = 1024
 DEFAULT_TOP_K_COLUMNS = 20
-DEFAULT_MAX_SCHEMA_CHARS = 24_000
+DEFAULT_MAX_SCHEMA_CHARS = 12_000
 DEFAULT_RRF_K = 60
 
 STOP_WORDS = frozenset(
@@ -96,12 +96,23 @@ class SchemaDocument:
 
 
 @dataclass(frozen=True)
+class ClarificationOption:
+    """A stable, user-selectable interpretation of an ambiguous field."""
+
+    id: str
+    label: str
+    description: str
+
+
+@dataclass(frozen=True)
 class RetrievalResult:
     decision: str
     schema: tuple[Mapping[str, Any], ...]
     selected_fields: tuple[str, ...] = ()
     scores: Mapping[str, float] = field(default_factory=dict)
+    ambiguous: bool = False
     clarification: str | None = None
+    clarification_options: tuple[ClarificationOption, ...] = ()
     lexical_used: bool = True
     semantic_used: bool = False
     schema_chars: int = 0
@@ -228,6 +239,7 @@ def load_embedding_cache(
     expected_fields: Sequence[str],
     model: str = DEFAULT_EMBEDDING_MODEL,
     output_dimension: int = DEFAULT_EMBEDDING_DIMENSION,
+    allow_partial: bool = False,
 ) -> dict[str, CachedColumnEmbedding]:
     """Load and validate the portable, committed column-embedding artifact."""
     cache_path = Path(path)
@@ -287,7 +299,7 @@ def load_embedding_cache(
     actual = set(records)
     missing = sorted(expected - actual)
     extra = sorted(actual - expected)
-    if missing or extra:
+    if (missing or extra) and not allow_partial:
         raise SchemaRetrievalError(
             f"Column embedding cache does not match schema; missing={missing}, extra={extra}"
         )
@@ -466,20 +478,7 @@ class SchemaRetriever:
             for field_name, score in ranked
             if score >= self.min_score
         ]
-        if self._ambiguous(question, candidates):
-            names = tuple(field_name for field_name, _ in candidates[:3])
-            return RetrievalResult(
-                decision="clarification",
-                schema=(),
-                selected_fields=names,
-                scores=dict(scores),
-                clarification=(
-                    "I found multiple possible HMDA fields for this question: "
-                    + ", ".join(name.replace("_", " ") for name in names)
-                    + ". Which field should I use?"
-                ),
-                semantic_used=semantic_used,
-            )
+        ambiguous = self._ambiguous(question, candidates)
 
         selected = [field_name for field_name, _ in candidates[: self.top_k]]
         schema = self._compact_schema(selected)
@@ -488,8 +487,30 @@ class SchemaRetriever:
             schema=tuple(schema),
             selected_fields=tuple(selected),
             scores=dict(scores),
+            ambiguous=ambiguous,
             semantic_used=semantic_used,
             schema_chars=len(json.dumps(schema, separators=(",", ":"))),
+        )
+
+    def schema_for_fields(
+        self,
+        field_names: Sequence[str],
+    ) -> tuple[Mapping[str, Any], ...]:
+        """Build schema context for fields selected from a clarification."""
+        names = [str(name).strip() for name in field_names if str(name).strip()]
+        unknown = sorted(set(names) - set(self._documents_by_field))
+        if unknown:
+            raise SchemaRetrievalError(
+                f"Clarification selected unknown fields: {unknown}"
+            )
+        return tuple(self._compact_schema(names))
+
+    def _clarification_option(self, field_name: str) -> ClarificationOption:
+        field = self._documents_by_field[field_name].field
+        return ClarificationOption(
+            id=field_name,
+            label=field_name.replace("_", " ").replace("-", " ").strip().title(),
+            description=str(field["description"]),
         )
 
     def _documents(self, catalog: Any) -> tuple[SchemaDocument, ...]:
@@ -541,15 +562,15 @@ class SchemaRetriever:
         for document in self.documents:
             cached = self.embedding_cache.get(document.field_name)
             if cached is None:
-                raise EmbeddingError(
-                    f"Missing cached embedding for field: {document.field_name}"
-                )
+                continue
             scored.append(
                 (
                     document.field_name,
                     self._cosine(query_vector, cached.embedding),
                 )
             )
+        if not scored:
+            return {}
         scored.sort(key=lambda item: (-item[1], item[0]))
         return {
             field_name: rank
@@ -672,6 +693,7 @@ def create_schema_retriever(
         expected_fields=tuple(item["name"] for item in catalog.prompt_schema()),
         model=model,
         output_dimension=dimension,
+        allow_partial=True,
     )
     embedding_provider = CohereEmbeddingProvider(
         api_key=setting("CO_API_KEY", ""),

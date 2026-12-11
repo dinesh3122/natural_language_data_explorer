@@ -29,7 +29,7 @@ The first UI is a small Streamlit chat interface. An API router provides the que
 - Preserve source values and provenance while exposing a curated semantic view.
 - Decode published categorical codes using HMDA metadata.
 - Translate natural language to SQL through an interchangeable LLM provider interface, initially using OpenAI `gpt-6.1-sol`; retain Ollama as a local fallback for offline/provider comparison.
-- Treat model output as untrusted. Validate SQL before execution using a narrow read-only grammar, table/column allowlists, parameter binding, and result budgets.
+- Treat model output as untrusted. Validate SQL before execution using a narrow read-only grammar, table allowlisting, parameter binding, and result budgets.
 - Execute only validated queries through a read-only connection where practical.
 - Return useful, non-sensitive error messages instead of unsafe best-effort answers.
 - Expose provider and service health checks.

@@ -6,16 +6,14 @@ def checker() -> PreflightChecker:
     return PreflightChecker(load_schema())
 
 
-def test_preflight_clarifies_ambiguous_exemptions_and_unsupported_month():
+def test_preflight_clarifies_unsupported_month_without_status_followup():
     result = checker().check(
         "how many exemptions were there in la county in in august"
     )
 
     assert result.decision == "clarification"
-    assert "ambiguous_status_field" in result.reason_codes
-    assert "unsupported_time_granularity" in result.reason_codes
-    assert "which hmda field" in result.clarification.lower()
-    assert "exempt status" in result.clarification.lower()
+    assert result.reason_codes == ("unsupported_time_granularity",)
+    assert "which hmda field" not in result.clarification.lower()
     assert "does not include an application month" in result.clarification
 
 
@@ -38,11 +36,18 @@ def test_preflight_clarifies_month_questions_even_with_a_specific_field():
     assert result.reason_codes == ("unsupported_time_granularity",)
 
 
-def test_preflight_clarifies_range_average():
+def test_preflight_allows_status_terms_without_explicit_field():
+    result = checker().check("How many exemptions were there in Los Angeles County?")
+
+    assert result.decision == "proceed"
+    assert result.reason_codes == ()
+
+
+def test_preflight_allows_range_average_for_provider_interpretation():
     result = checker().check("What was the average applicant age in 2024?")
 
-    assert result.decision == "clarification"
-    assert "range_interpretation_required" in result.reason_codes
+    assert result.decision == "proceed"
+    assert result.reason_codes == ()
 
 
 def test_preflight_accepts_count_by_county():

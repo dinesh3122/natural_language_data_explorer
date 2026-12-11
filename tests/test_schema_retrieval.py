@@ -172,7 +172,7 @@ def test_rrf_combines_bm25_and_embedding_rankings():
     assert scores["field_a"] == pytest.approx(scores["field_b"])
 
 
-def test_ambiguous_field_candidates_return_clarification():
+def test_ambiguous_field_candidates_are_sent_to_provider_as_soft_signal():
     result = SchemaRetriever(
         load_schema(),
         top_k=20,
@@ -180,9 +180,9 @@ def test_ambiguous_field_candidates_return_clarification():
         ambiguity_margin=1,
     ).retrieve("What is the average rate value?")
 
-    assert result.decision == "clarification"
-    assert result.schema == ()
-    assert result.clarification
+    assert result.decision == "proceed"
+    assert result.schema
+    assert result.ambiguous is True
     assert len(result.selected_fields) >= 2
 
 

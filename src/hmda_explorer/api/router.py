@@ -39,6 +39,7 @@ class ConversationMessage(BaseModel):
 class QueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2_000)
     request_id: str | None = Field(default=None, min_length=1, max_length=128)
+    field_selection: str | None = Field(default=None, min_length=1, max_length=128)
     conversation: list[ConversationMessage] = Field(
         default_factory=list,
         max_length=MAX_CONVERSATION_MESSAGES,
@@ -70,6 +71,7 @@ class QueryResponse(BaseModel):
     assumptions: list[str] = Field(default_factory=list)
     clarification: str | None = None
     refusal_reason: str | None = None
+    options: list[dict[str, str]] = Field(default_factory=list)
     columns: list[str] = Field(default_factory=list)
     rows: list[list[Any]] = Field(default_factory=list)
     returned_row_count: int | None = None
@@ -99,6 +101,7 @@ def _response_model(response: QueryServiceResponse) -> QueryResponse:
         assumptions=list(response.assumptions),
         clarification=response.clarification,
         refusal_reason=response.refusal_reason,
+        options=[dict(option) for option in response.clarification_options],
         columns=list(response.columns),
         rows=[list(row) for row in response.rows],
         returned_row_count=response.returned_row_count,
@@ -244,6 +247,7 @@ def create_app(service: QueryService | Any | None = None) -> FastAPI:
         response = get_service().run(
             request.question,
             request_id=request.request_id,
+            field_selection=request.field_selection,
             conversation=tuple(
                 ProviderConversationMessage(
                     role=message.role,

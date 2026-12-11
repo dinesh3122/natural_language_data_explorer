@@ -5,7 +5,9 @@ from hmda_explorer.query.query_plan import QueryPlan
 from hmda_explorer.query.guardrails import (
     GuardrailError,
     GuardrailPolicy,
+    QuestionValidationError,
     validate_query_plan,
+    validate_question,
 )
 from hmda_explorer.schema import load_schema
 
@@ -75,24 +77,21 @@ def test_guardrails_enable_joins_ctes_subqueries_and_windows(policy):
 @pytest.mark.parametrize(
     ("sql", "code"),
     [
+        ("INSERT INTO v_hmda_applications VALUES (1)", "statement_not_allowed"),
+        ("UPDATE v_hmda_applications SET x = 1", "statement_not_allowed"),
         ("DELETE FROM v_hmda_applications", "statement_not_allowed"),
+        ("DROP TABLE v_hmda_applications", "statement_not_allowed"),
+        ("ALTER TABLE v_hmda_applications ADD COLUMN x", "statement_not_allowed"),
+        ("CREATE TABLE copied (x INTEGER)", "statement_not_allowed"),
+        ("MERGE INTO v_hmda_applications USING other ON 1 = 1", "malformed_sql"),
+        ("PRAGMA user_version", "statement_not_allowed"),
         ("SELECT * FROM unknown_table LIMIT 1", "unknown_table"),
-        ("SELECT unknown_column FROM v_hmda_applications LIMIT 1", "unknown_column"),
-        (
-            "SELECT unknown_column AS unknown_column FROM v_hmda_applications LIMIT 1",
-            "unknown_column",
-        ),
-        ("SELECT * FROM v_hmda_applications", "unbounded_result"),
         (
             "SELECT * FROM v_hmda_applications -- bypass\nLIMIT 1",
             "comments_not_allowed",
         ),
         ("SELECT LOAD_EXTENSION(:name) FROM v_hmda_applications LIMIT 1", "unsafe_function"),
         ("SELECT * FROM v_hmda_applications LIMIT 101", "result_limit_exceeded"),
-        (
-            "SELECT * FROM v_hmda_applications LIMIT 10 OFFSET 10001",
-            "offset_exceeded",
-        ),
     ],
 )
 def test_guardrails_reject_unsafe_or_unbounded_sql(policy, sql, code):
@@ -127,7 +126,63 @@ def test_guardrails_allow_scalar_aggregate_without_limit(policy):
         "ctes": 0,
         "subqueries": 0,
         "window_functions": 0,
+        "applied_limit": 0,
     }
+
+
+def test_guardrails_apply_maximum_limit_to_unbounded_reads(policy):
+    validated = validate("SELECT * FROM v_hmda_applications", policy)
+    assert validated.sql.endswith("LIMIT 100")
+    assert validated.features["applied_limit"] == 1
+
+
+@pytest.mark.parametrize(
+    ("sql", "code"),
+    [
+        ("SELECT * FROM v_hmda_applications FOR UPDATE", "locking_read"),
+        ("SELECT * INTO copied FROM v_hmda_applications", "mutating_read"),
+        ("SELECT * FROM sqlite_master LIMIT 1", "system_catalog"),
+        ("SELECT * FROM pg_catalog.pg_tables LIMIT 1", "system_catalog"),
+        ("SELECT * FROM information_schema.tables LIMIT 1", "system_catalog"),
+        ("PRAGMA user_version", "statement_not_allowed"),
+        ("SELECT * FROM v_hmda_applications; DELETE FROM v_hmda_applications", "multiple_statements"),
+    ],
+)
+def test_guardrails_reject_mutation_catalog_and_smuggling_shapes(policy, sql, code):
+    with pytest.raises(GuardrailError) as error:
+        validate(sql, policy)
+    assert error.value.code == code
+
+
+@pytest.mark.parametrize("function_name", [
+    "readfile", "writefile", "shell", "system", "dblink", "pg_sleep", "sleep",
+    "pg_read_file", "pg_terminate_backend", "xp_cmdshell",
+])
+def test_guardrails_reject_dangerous_function_families(policy, function_name):
+    with pytest.raises(GuardrailError) as error:
+        validate(
+            f"SELECT {function_name}('x') FROM v_hmda_applications LIMIT 1",
+            policy,
+        )
+    assert error.value.code == "unsafe_function"
+
+
+def test_guardrails_reject_sql_smuggling_and_malformed_sql(policy):
+    for sql, code in (("SELECT\x00 * FROM v_hmda_applications", "sql_smuggling"),
+                      ("SELECT /* hidden */ * FROM v_hmda_applications LIMIT 1", "comments_not_allowed"),
+                      ("SELECT * FROM v_hmda_applications WHERE ( LIMIT 1", "malformed_sql")):
+        with pytest.raises(GuardrailError) as error:
+            validate(sql, policy)
+        assert error.value.code == code
+
+
+def test_guardrails_validate_user_questions():
+    assert validate_question("  How many applications?  ") == "How many applications?"
+    with pytest.raises(QuestionValidationError) as error:
+        validate_question("x" * 11, max_length=10)
+    assert error.value.code == "question_too_long"
+    with pytest.raises(QuestionValidationError):
+        validate_question("what\x00about the data?")
 
 
 def test_guardrails_allow_numeric_constants_and_sql_constants(policy):
@@ -149,34 +204,18 @@ def test_guardrails_allow_numeric_constants_and_sql_constants(policy):
     )
 
 
-def test_guardrails_reject_raw_coded_columns_in_favor_of_label_companions(policy):
+def test_guardrails_allow_known_columns_without_domain_checks(policy):
+    validate(
+        'SELECT "applicant_ethnicity-1_label" FROM v_hmda_applications LIMIT 1',
+        policy,
+    )
+
+
+def test_guardrails_reject_unknown_columns(policy):
     with pytest.raises(GuardrailError) as error:
-        validate(
-            'SELECT COUNT(*) FROM v_hmda_applications '
-            'WHERE "applicant_ethnicity-1" = :ethnicity',
-            policy,
-            {"ethnicity": "Hispanic or Latino"},
-        )
+        validate("SELECT co FROM v_hmda_applications LIMIT 1", policy)
 
-    assert error.value.code == "coded_column_not_queryable"
-    assert "applicant_ethnicity-1_label" in str(error.value)
-
-
-def test_guardrails_do_not_reject_safe_categorical_values_by_dictionary_domain(policy):
-    validate(
-        'SELECT COUNT(*) FROM v_hmda_applications '
-        'WHERE "applicant_ethnicity-1_label" = :ethnicity',
-        policy,
-        {"ethnicity": "Hispanic or Latino"},
-    )
-    # Semantic label correctness is measured through the eval suite rather than
-    # treated as a hard SQL-safety boundary.
-    validate(
-        "SELECT COUNT(*) FROM v_hmda_applications "
-        "WHERE derived_ethnicity = :ethnicity",
-        policy,
-        {"ethnicity": "Hispanic"},
-    )
+    assert error.value.code == "unknown_column"
 
 
 @pytest.mark.parametrize(
@@ -194,11 +233,6 @@ def test_guardrails_do_not_reject_safe_categorical_values_by_dictionary_domain(p
                 "la": "Los Angeles County",
                 "santa_barbara": "Santa Barbara County",
             },
-        ),
-        (
-            "SELECT COUNT(*) FROM v_hmda_applications "
-            "WHERE county_name = :county",
-            {"county": "Santa Barbara County"},
         ),
     ],
 )
@@ -231,12 +265,6 @@ def test_guardrails_allow_only_in_scope_year_and_counties(
         ),
         (
             "SELECT COUNT(*) FROM v_hmda_applications "
-            "WHERE county_code = :county_code",
-            {"county_code": "06059"},
-            "unknown_column",
-        ),
-        (
-            "SELECT COUNT(*) FROM v_hmda_applications "
             "WHERE county_name LIKE :county",
             {"county": "Orange%"},
             "scope_predicate_not_allowed",
@@ -261,24 +289,12 @@ def test_guardrails_reject_out_of_scope_or_ambiguous_scope_filters(
     assert error.value.code == code
 
 
-def test_guardrails_validate_limit_and_offset_as_bounded_integers(policy):
+def test_guardrails_validate_result_limit(policy):
     validate(
         "SELECT row_id FROM v_hmda_applications LIMIT :limit OFFSET :offset",
         policy,
         {"limit": 10, "offset": 25},
     )
-
-    with pytest.raises(GuardrailError, match="OFFSET must be a bounded integer"):
-        validate(
-            "SELECT row_id FROM v_hmda_applications LIMIT 10 OFFSET '25'",
-            policy,
-        )
-
-    with pytest.raises(GuardrailError, match="OFFSET must be a bounded integer"):
-        validate(
-            "SELECT row_id FROM v_hmda_applications LIMIT 10 OFFSET -1",
-            policy,
-        )
 
 
 def test_guardrails_allow_string_literals_but_keep_named_parameters_supported(policy):

@@ -13,6 +13,11 @@ preflight, hybrid column retrieval, provider prompt budgets, full database
 validation, data-backed smoke tests, and diagnostic redaction are verified.
 Phase 7 evaluation work is next.
 
+SQL guardrails are intentionally limited to read-only statement safety, table
+and catalog boundaries, dangerous functions, malformed/smuggled input, join
+and subquery depth, result caps, and the fixed 2024 Los Angeles/Santa Barbara
+scope. Unbounded non-aggregate reads receive the configured row limit.
+
 The supplied public CSV contains 208,881 2024 applications from Los Angeles
 and Santa Barbara counties. It is tracked as a project input at:
 
@@ -86,7 +91,7 @@ The provider prompt is bounded with `HMDA_PROVIDER_MAX_PROMPT_CHARS`, while
 providers receive `HMDA_PROVIDER_CONTEXT_TOKENS` and
 `HMDA_PROVIDER_MAX_OUTPUT_TOKENS`. The defaults are 48,000 prompt characters,
 16,384 context tokens, and 1,024 output tokens. Schema context is separately
-bounded at 24,000 characters.
+bounded at 12,000 characters.
 
 ## Build the SQLite database
 
@@ -163,9 +168,13 @@ the SQL associated with the failure and the reason. Validation failures are
 labeled as rejected and are never executed; execution failures identify the
 validated SQL that SQLite could not complete.
 
-Known unsupported or ambiguous questions can receive a clarification before
-the configured model is called. For example, month-level questions are clarified because the
-dataset contains annual 2024 records but no application month field.
+Known unsupported questions can receive a clarification before the configured
+model is called. For example, month-level questions are clarified because the
+dataset contains annual 2024 records but no application month field. Status
+terms, range questions, and close retrieval candidates are passed to the model
+with the relevant schema descriptions instead of being blocked by deterministic
+clarifications. Explicit schema-field selection remains available as an
+optional UI override.
 
 ## Run the Streamlit UI
 
@@ -186,7 +195,7 @@ attempt by default, with exponential backoff. The retry loop is inline in the
 provider client and can be configured through `.env`; malformed model output
 fails immediately and health checks remain single-pass.
 
-The current test suite contains 160 tests, including individual-field BM25 and
+The current test suite contains 192 tests, including individual-field BM25 and
 semantic ranking, permanent-cache behavior, ambiguity handling, prompt budget
 enforcement, provider-grounded answer synthesis with deterministic fallback,
 safe API diagnostics, and strict rejection of out-of-scope years or counties.

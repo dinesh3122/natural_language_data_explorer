@@ -100,6 +100,23 @@ class FakeCatalog:
             raise ValueError("fixture is missing the application view")
 
 
+class SelectionRetriever:
+    def __init__(self):
+        self.selected = None
+
+    def retrieve(self, question):
+        return RetrievalResult(
+            decision="clarification",
+            schema=(),
+            clarification="Which field should I use?",
+            selected_fields=("amount",),
+        )
+
+    def schema_for_fields(self, field_names):
+        self.selected = tuple(field_names)
+        return ({"name": field_names[0], "description": "selected"},)
+
+
 def database(tmp_path):
     path = tmp_path / "fixture.sqlite3"
     with sqlite3.connect(path) as connection:
@@ -286,6 +303,33 @@ def test_query_service_sends_retrieved_schema_context_to_provider(tmp_path):
     assert len(schema) < len(catalog.prompt_schema())
 
 
+def test_query_service_uses_structured_field_selection_to_resume_query(tmp_path):
+    provider = StubProvider(
+        QueryPlan(
+            kind="query",
+            sql="SELECT COUNT(*) AS application_count FROM v_hmda_applications LIMIT 10",
+        )
+    )
+    retriever = SelectionRetriever()
+    service = QueryService(
+        provider=provider,
+        catalog=FakeCatalog(),
+        executor=ReadOnlyExecutor(database(tmp_path)),
+        schema_retriever=retriever,
+    )
+
+    response = service.run(
+        "How many applications had a numeric amount above 100?",
+        field_selection="amount",
+    )
+
+    assert response.kind == "query"
+    assert retriever.selected == ("amount",)
+    assert provider.requests[0].schema == (
+        {"name": "amount", "description": "selected"},
+    )
+
+
 def test_query_service_returns_bound_parameters(tmp_path):
     service, _ = make_service(
         tmp_path,
@@ -355,7 +399,7 @@ def test_query_service_propagates_query_plan_validation_errors(tmp_path):
         tmp_path,
         QueryPlan(
             kind="query",
-            sql="SELECT unknown_column FROM v_hmda_applications LIMIT 1",
+            sql="SELECT * FROM unknown_table LIMIT 1",
         ),
     )
 
@@ -364,7 +408,7 @@ def test_query_service_propagates_query_plan_validation_errors(tmp_path):
 
 
 def test_query_service_attaches_rejected_sql_to_guardrail_error(tmp_path):
-    rejected_sql = "SELECT co FROM v_hmda_applications LIMIT 1"
+    rejected_sql = "SELECT * FROM unknown_table LIMIT 1"
     service, _ = make_service(
         tmp_path,
         QueryPlan(kind="query", sql=rejected_sql),
@@ -373,7 +417,7 @@ def test_query_service_attaches_rejected_sql_to_guardrail_error(tmp_path):
     with pytest.raises(GuardrailError) as error:
         service.run("Use an unknown field")
 
-    assert error.value.code == "unknown_column"
+    assert error.value.code == "unknown_table"
     assert error.value.sql == rejected_sql
 
 

@@ -90,6 +90,25 @@ def test_api_client_posts_conversation_context():
     assert response["answer"] == "4"
 
 
+def test_api_client_posts_field_selection():
+    def handler(request):
+        assert json.loads(request.content) == {
+            "question": "How many applications had an interest rate above 9?",
+            "field_selection": "interest_rate_numeric",
+        }
+        return httpx.Response(
+            200,
+            json={"kind": "query", "answer": "2", "request_id": "req-3"},
+        )
+
+    response = client_for(handler).query(
+        "How many applications had an interest rate above 9?",
+        field_selection="interest_rate_numeric",
+    )
+
+    assert response["answer"] == "2"
+
+
 def test_api_client_returns_not_ready_health_payload():
     client = client_for(
         lambda request: httpx.Response(

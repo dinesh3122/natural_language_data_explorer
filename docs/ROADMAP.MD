@@ -152,8 +152,10 @@ Status: `Complete`
 - Add regression coverage for ambiguous questions whose provider output mixes
   query fields with clarification text.
 - Run deterministic preflight checks before schema retrieval or provider calls.
-  The implemented rules cover unsupported years/counties/month granularity,
-  ambiguous status terms, and range-average interpretation.
+  The implemented rules cover unsupported years/counties and month/date
+  granularity. Status terms and range interpretations are passed to the model
+  with retrieved field descriptions rather than triggering automatic
+  clarification.
 - Keep provider prompts within the configured model context using one
   manifest-derived retrieval document per field. The default uses FTS5/BM25
   plus Cohere `embed-v5.0-pro` query embeddings, RRF with `k=60`, and the top 20
@@ -179,7 +181,7 @@ Status: `Complete`
 Exit criteria met: the reproducible local run and tracked embedding cache
 load; full database validation passes, including row-by-row raw preservation;
 the data-backed smoke suite passes; diagnostics are covered for safe provider
-errors and rejected SQL; the full test suite passes (`160 passed`); and README
+errors and rejected SQL; the full test suite passes (`192 passed`); and README
 and living docs describe the current release. Phase 7 is now the next phase.
 
 ## Phase 7 — Evaluation dataset and baseline

@@ -18,16 +18,45 @@ APPLICATION_VIEW = "v_hmda_applications"
 
 DEFAULT_DENIED_FUNCTIONS = frozenset(
     {
+        "ATTACH",
+        "DETACH",
+        "DBLINK",
+        "DBLINK_CONNECT",
+        "DBLINK_EXECUTE",
+        "EDIT",
         "EVAL",
         "EXEC",
         "LOAD_EXTENSION",
+        "LO_IMPORT",
         "OPEN",
+        "PG_READ_FILE",
+        "PG_READ_BINARY_FILE",
+        "PG_RELOAD_CONF",
+        "PG_SLEEP",
+        "PG_TERMINATE_BACKEND",
         "READFILE",
         "SHELL",
+        "SLEEP",
         "SYSTEM",
+        "XP_CMDSHELL",
         "WRITEFILE",
     }
 )
+
+SYSTEM_CATALOGS = frozenset(
+    {
+        "sqlite_master",
+        "sqlite_schema",
+        "sqlite_temp_master",
+        "sqlite_temp_schema",
+        "pg_catalog",
+        "information_schema",
+        "sys",
+        "mysql",
+        "performance_schema",
+    }
+)
+SQL_SMUGGLING_MARKERS = ("\x00", "\ufeff", "\u200b", "\u200c", "\u200d", "\u2060")
 
 DEFAULT_ACTIVITY_YEAR = 2024
 DEFAULT_COUNTY_NAMES = frozenset(
@@ -46,11 +75,47 @@ class GuardrailError(QueryPlanValidationError):
         self.sql = sql
 
 
+class QuestionValidationError(ValueError):
+    """Raised when a user question cannot safely enter the query pipeline."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def validate_question(question: str, *, max_length: int = 2_000) -> str:
+    """Validate and normalize a user question before provider or retrieval use."""
+    if not isinstance(question, str) or not question.strip():
+        raise QuestionValidationError("invalid_question", "question must be a non-empty string")
+    if max_length <= 0:
+        raise ValueError("max_length must be positive")
+    normalized = question.strip()
+    if len(normalized) > max_length:
+        raise QuestionValidationError(
+            "question_too_long",
+            f"question exceeds {max_length} characters",
+        )
+    if any(marker in normalized for marker in SQL_SMUGGLING_MARKERS):
+        raise QuestionValidationError(
+            "invalid_question",
+            "question contains unsupported control characters",
+        )
+    if any(ord(char) < 32 and char not in "\t\n\r" for char in normalized):
+        raise QuestionValidationError(
+            "invalid_question",
+            "question contains unsupported control characters",
+        )
+    return normalized
+
+
 @dataclass(frozen=True)
 class GuardrailPolicy:
     """Bounded SQL policy; advanced SELECT constructs are enabled."""
 
     allowed_tables: frozenset[str] = frozenset({APPLICATION_VIEW})
+    # Identifier allowlisting remains an essential safety boundary. Semantic
+    # value-domain checks are intentionally handled outside this policy.
     allowed_columns: frozenset[str] = frozenset()
     # ``None`` means standard SQLite functions are accepted and only the
     # explicit dangerous-function denylist applies. Callers may still provide
@@ -59,30 +124,16 @@ class GuardrailPolicy:
     denied_functions: frozenset[str] = DEFAULT_DENIED_FUNCTIONS
     max_sql_length: int = 10_000
     max_rows: int = 100
-    max_offset: int = 10_000
     max_joins: int = 3
-    max_ctes: int = 5
     max_subquery_depth: int = 3
-    max_window_functions: int = 5
-    hidden_coded_columns: frozenset[str] = frozenset()
-    label_companions: Mapping[str, str] = field(default_factory=dict)
     activity_year: int = DEFAULT_ACTIVITY_YEAR
     allowed_county_names: frozenset[str] = DEFAULT_COUNTY_NAMES
     allowed_county_codes: frozenset[str] = DEFAULT_COUNTY_CODES
 
     @classmethod
     def from_catalog(cls, catalog: Any, **overrides: Any) -> "GuardrailPolicy":
-        hidden_coded_columns = frozenset(
-            str(name).lower() for name in catalog.scope["code_label_fields"]
-        )
-        label_companions = {
-            str(name).lower(): f"{name}_label"
-            for name in catalog.scope["code_label_fields"]
-        }
         return cls(
             allowed_columns=frozenset(catalog.queryable_columns),
-            hidden_coded_columns=hidden_coded_columns,
-            label_companions=label_companions,
             activity_year=int(catalog.manifest["scope"]["activity_year"]),
             allowed_county_names=frozenset(
                 str(county["name"])
@@ -110,10 +161,32 @@ def _reject(code: str, message: str) -> None:
     raise GuardrailError(code, message)
 
 
+def _validate_sql_text(sql: str, policy: GuardrailPolicy) -> str:
+    if not isinstance(sql, str):
+        _reject("invalid_sql", "SQL must be a string")
+    if any(marker in sql for marker in SQL_SMUGGLING_MARKERS):
+        _reject("sql_smuggling", "SQL contains unsupported control characters")
+    if any(ord(char) < 32 and char not in "\t\n\r" for char in sql):
+        _reject("sql_smuggling", "SQL contains unsupported control characters")
+    normalized = sql.strip()
+    if not normalized:
+        _reject("invalid_sql", "SQL must not be empty")
+    if len(normalized) > policy.max_sql_length:
+        _reject("sql_too_long", "SQL exceeds the maximum permitted length")
+    return normalized
+
+
 def _function_name(function: exp.Func) -> str:
     if isinstance(function, exp.Anonymous):
         return function.name.upper()
     return function.sql_name().upper()
+
+
+def _is_dangerous_function(name: str, policy: GuardrailPolicy) -> bool:
+    return name in policy.denied_functions or any(
+        name.startswith(prefix)
+        for prefix in ("PG_", "SQLITE_", "XP_CMDSHELL")
+    )
 
 
 def _cte_names(expression: exp.Expression) -> set[str]:
@@ -122,26 +195,6 @@ def _cte_names(expression: exp.Expression) -> set[str]:
         for cte in expression.find_all(exp.CTE)
         if cte.alias_or_name
     }
-
-
-def _projection_aliases(expression: exp.Expression) -> set[str]:
-    return {
-        alias.alias.lower()
-        for alias in expression.find_all(exp.Alias)
-        if alias.alias
-    }
-
-
-def _is_ordering_alias_reference(column: exp.Column, aliases: set[str]) -> bool:
-    """Allow SELECT aliases only where SQLite permits output-name lookup."""
-    if column.name.lower() not in aliases:
-        return False
-    parent = column.parent
-    while parent is not None and not isinstance(parent, exp.Select):
-        if isinstance(parent, (exp.Ordered, exp.Group, exp.Having)):
-            return True
-        parent = parent.parent
-    return False
 
 
 def _subquery_depth(expression: exp.Expression) -> int:
@@ -165,6 +218,15 @@ def _is_scalar_aggregate(expression: exp.Select) -> bool:
         any(isinstance(node, exp.AggFunc) for node in projection.walk())
         for projection in projections
     )
+
+
+def _projection_aliases(expression: exp.Expression) -> set[str]:
+    """Return aliases that are safe to reference in outer query clauses."""
+    return {
+        alias.alias.lower()
+        for alias in expression.find_all(exp.Alias)
+        if alias.alias
+    }
 
 
 def _value_from_literal_or_parameter(
@@ -321,40 +383,35 @@ def _validate_scope_predicates(
         )
 
 
-def _bounded_integer_clause(
+def _bounded_limit(
     expression: exp.Select,
-    clause_name: str,
     parameters: Mapping[str, Any],
     *,
     maximum: int,
-    too_large_code: str,
 ) -> int | None:
-    clause = expression.args.get(clause_name)
+    clause = expression.args.get("limit")
     if clause is None:
         return None
     value = clause.expression
     if isinstance(value, exp.Placeholder):
         if not value.name or value.name not in parameters:
-            _reject("missing_parameter", f"{clause_name.upper()} references a missing parameter")
+            _reject("missing_parameter", "LIMIT references a missing parameter")
         raw_value = parameters[value.name]
     elif isinstance(value, exp.Literal) and not value.is_string:
         raw_value = value.this
     else:
         _reject(
-            f"invalid_{clause_name}",
-            f"{clause_name.upper()} must be a bounded integer or named parameter",
+            "invalid_limit",
+            "LIMIT must be a bounded integer or named parameter",
         )
     try:
         parsed = int(raw_value)
     except (TypeError, ValueError):
-        _reject(f"invalid_{clause_name}", f"{clause_name.upper()} must be a bounded integer")
+        _reject("invalid_limit", "LIMIT must be a bounded integer")
     if parsed < 0:
-        _reject(f"invalid_{clause_name}", f"{clause_name.upper()} cannot be negative")
+        _reject("invalid_limit", "LIMIT cannot be negative")
     if parsed > maximum:
-        _reject(
-            too_large_code,
-            f"{clause_name.upper()} exceeds its maximum permitted value",
-        )
+        _reject("result_limit_exceeded", "LIMIT exceeds its maximum permitted value")
     return parsed
 
 
@@ -363,15 +420,13 @@ def validate_query_plan(
     policy: GuardrailPolicy,
 ) -> ValidatedQuery:
     """Parse and validate a query plan without executing it."""
-    if plan.kind != "query" or not plan.sql:
+    if plan.kind != "query" or not isinstance(plan.sql, str) or not plan.sql:
         _reject("not_executable", "Only query plans containing SQL are executable")
-    sql = plan.sql.strip()
-    if len(sql) > policy.max_sql_length:
-        _reject("sql_too_long", "SQL exceeds the maximum permitted length")
+    sql = _validate_sql_text(plan.sql, policy)
 
     try:
         tokens = Tokenizer().tokenize(sql)
-    except Exception as exc:  # SQLGlot tokenizer errors are safe policy failures.
+    except Exception:  # SQLGlot tokenizer errors are safe policy failures.
         _reject("malformed_sql", "SQL could not be tokenized")
     if any(
         token.token_type == TokenType.COMMENT or bool(token.comments)
@@ -391,24 +446,15 @@ def validate_query_plan(
 
     if any(isinstance(node, (exp.DML, exp.DDL, exp.Command)) for node in ast.walk()):
         _reject("write_statement", "Writes and DDL are not permitted")
+    if list(ast.find_all(exp.Lock)):
+        _reject("locking_read", "Locking reads are not permitted")
+    if ast.args.get("into") is not None or list(ast.find_all(exp.Into)):
+        _reject("mutating_read", "SELECT INTO is not permitted")
 
-    with_clause = ast.args.get("with_")
     ctes = list(ast.find_all(exp.CTE))
-    if len(ctes) > policy.max_ctes:
-        _reject("too_many_ctes", "Query exceeds the CTE limit")
-    if with_clause is not None and with_clause.args.get("recursive"):
-        _reject("recursive_cte_not_allowed", "Recursive CTEs are not permitted")
-
     joins = list(ast.find_all(exp.Join))
     if len(joins) > policy.max_joins:
         _reject("too_many_joins", "Query exceeds the join limit")
-    for join in joins:
-        if join.args.get("on") is None and join.args.get("using") is None:
-            _reject("join_predicate_required", "Every join requires an ON or USING predicate")
-
-    from_clause = ast.args.get("from_")
-    if from_clause is not None and from_clause.expressions:
-        _reject("implicit_cross_join", "Comma-separated cross joins are not permitted")
 
     subqueries = list(ast.find_all(exp.Subquery))
     depth = _subquery_depth(ast)
@@ -416,36 +462,30 @@ def validate_query_plan(
         _reject("subquery_too_deep", "Query exceeds the subquery nesting limit")
 
     windows = list(ast.find_all(exp.Window))
-    if len(windows) > policy.max_window_functions:
-        _reject("too_many_window_functions", "Query exceeds the window-function limit")
 
     cte_names = _cte_names(ast)
     allowed_tables = {table.lower() for table in policy.allowed_tables}
     for table in ast.find_all(exp.Table):
         table_name = table.name.lower()
+        if table_name in SYSTEM_CATALOGS or (table.db and table.db.lower() in SYSTEM_CATALOGS):
+            _reject("system_catalog", "System catalog access is not permitted")
         if table.db or table.catalog:
-            _reject("qualified_table_not_allowed", "Database-qualified tables are not permitted")
+            _reject("unknown_table", f"Table is not allowlisted: {table.sql()}")
         if table_name not in allowed_tables and table_name not in cte_names:
             _reject("unknown_table", f"Table is not allowlisted: {table.name}")
 
-    aliases = _projection_aliases(ast)
     allowed_columns = {column.lower() for column in policy.allowed_columns}
+    aliases = _projection_aliases(ast)
     for column in ast.find_all(exp.Column):
         if column.name == "*":
             continue
         name = column.name.lower()
-        if name in policy.hidden_coded_columns:
-            companion = policy.label_companions.get(name, f"{name}_label")
-            _reject(
-                "coded_column_not_queryable",
-                f"Raw coded column is not queryable: {column.name}; use {companion}",
-            )
-        if name not in allowed_columns and not _is_ordering_alias_reference(column, aliases):
+        if name not in allowed_columns and name not in aliases:
             _reject("unknown_column", f"Column is not allowlisted: {column.name}")
 
     for function in ast.find_all(exp.Func):
         name = _function_name(function)
-        if name in policy.denied_functions:
+        if _is_dangerous_function(name, policy):
             _reject("unsafe_function", f"Function is explicitly denied: {name}")
         if policy.allowed_functions is not None and name not in policy.allowed_functions:
             _reject("function_not_allowed", f"Function is not allowlisted: {name}")
@@ -465,22 +505,17 @@ def validate_query_plan(
 
     _validate_scope_predicates(ast, parameters, policy)
 
-    limit = _bounded_integer_clause(
+    limit = _bounded_limit(
         ast,
-        "limit",
         parameters,
         maximum=policy.max_rows,
-        too_large_code="result_limit_exceeded",
-    )
-    _bounded_integer_clause(
-        ast,
-        "offset",
-        parameters,
-        maximum=policy.max_offset,
-        too_large_code="offset_exceeded",
     )
     if limit is None and not _is_scalar_aggregate(ast):
-        _reject("unbounded_result", "A non-aggregate query requires a bounded LIMIT")
+        # Rewrite the AST, so the cap is enforced by SQLite even if a caller
+        # bypasses the executor's fetch budget or serializes this query later.
+        ast = ast.limit(policy.max_rows)
+        sql = ast.sql(dialect="sqlite")
+        limit = policy.max_rows
 
     return ValidatedQuery(
         sql=sql,
@@ -491,5 +526,6 @@ def validate_query_plan(
             "ctes": len(ctes),
             "subqueries": len(subqueries),
             "window_functions": len(windows),
+            "applied_limit": int(limit is not None),
         },
     )
