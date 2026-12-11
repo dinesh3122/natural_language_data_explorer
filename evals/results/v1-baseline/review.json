@@ -1,7 +1,107 @@
 {
-  "journal_sha256": "c728457444fe54380aed6bcbef6e74643c8494a68eaf3e2501ce58e2a9f1ae31",
-  "reviewer": "Codex qualitative review against frozen references, formatter text, assumptions and delivered answer",
+  "journal_sha256": "f8bdd884865e3a0d7e1c1589466259324662c6a07449d7ae24ecbdf0767fad6a",
+  "reviewer": "Single Codex qualitative review against the frozen questions, SQL and rows, formatter input, and delivered answers.",
   "turns": {
+    "C01": {
+      "answer_correct": true,
+      "note": "The clarification asked which field was exempt. Combined loan-to-value was available in the schema but absent from the three buttons. Typing it yielded the correct 1,128 applications."
+    },
+    "C01-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "C02": {
+      "answer_correct": true
+    },
+    "C02-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "Selecting mean reported loan amount preserved Los Angeles County and returned $603,374.27."
+    },
+    "C03": {
+      "answer_correct": true,
+      "note": "The clarification requested both the cutoff and whether equality counts."
+    },
+    "C03-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "C04": {
+      "answer_correct": true
+    },
+    "C04-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "Selecting mean reported origination charges retained the origination filter and returned $5,922.41."
+    },
+    "C05": {
+      "answer_correct": true
+    },
+    "C05-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "C06": {
+      "answer_correct": true
+    },
+    "C06-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "The mean reported interest rate button retained Santa Barbara County and yielded 7.4% without another clarification."
+    },
+    "C07": {
+      "answer_correct": true
+    },
+    "C07-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
+    },
+    "C08": {
+      "answer_correct": true,
+      "note": "The clarification requested both the denial definition and the denominator."
+    },
+    "C08-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "The requested county percentages and supporting counts matched the supplied denial formula."
+    },
+    "C09": {
+      "answer_correct": true
+    },
+    "C09-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "The exact numerator and denominator accompanied the correct percentage on the numeric-only population."
+    },
+    "C10": {
+      "answer_correct": true,
+      "note": "The clarification addressed both the scorecard calculation and whether the population includes Joint ethnicity."
+    },
+    "C10-follow": {
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "The ranking used all application records with the specified derived ethnicity and supplied both supporting counts."
+    },
     "Q01": {
       "answer_correct": true,
       "sql_correct": true,
@@ -15,26 +115,30 @@
       "synthesis_faithful": true
     },
     "Q03": {
-      "answer_correct": false,
-      "sql_correct": false,
-      "note": "The plan used UNION ALL to manufacture an empty-result message. The guardrail rejected the statement before execution."
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "The ordered query included identifying columns. The empty result and final explanation correctly indicate that no loan exceeded the cutoff."
     },
     "Q04": {
-      "answer_correct": false,
-      "sql_correct": false,
-      "note": "The retrieved fields omitted the application outcome. The planner refused a question the full view can answer."
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "Filtering on the published origination outcome yielded 99,805 applications."
     },
     "Q05": {
-      "answer_correct": false,
-      "sql_correct": false,
-      "note": "Preflight treated the polite opening “May I” as a month."
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
     },
     "Q06": {
-      "answer_correct": false,
+      "answer_correct": true,
       "sql_correct": true,
-      "formatter_sufficient": false,
-      "synthesis_faithful": true,
-      "note": "The table has six loan purposes. The formatter supplied three and the answer disclosed the missing categories."
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
     },
     "Q07": {
       "answer_correct": true,
@@ -73,25 +177,22 @@
       "synthesis_faithful": true
     },
     "Q13": {
-      "answer_correct": false,
+      "answer_correct": true,
       "sql_correct": true,
-      "formatter_sufficient": false,
-      "synthesis_faithful": true,
-      "note": "The formatter and final answer omitted one of four derived sex categories."
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
     },
     "Q14": {
-      "answer_correct": false,
+      "answer_correct": true,
       "sql_correct": true,
-      "formatter_sufficient": false,
-      "synthesis_faithful": true,
-      "note": "The formatter and final answer omitted six of nine derived race categories."
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
     },
     "Q15": {
-      "answer_correct": false,
+      "answer_correct": true,
       "sql_correct": true,
-      "formatter_sufficient": false,
-      "synthesis_faithful": true,
-      "note": "SQLite returned ten ordered labels. The formatter supplied only the first three."
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
     },
     "Q16": {
       "answer_correct": true,
@@ -158,7 +259,7 @@
       "sql_correct": true,
       "formatter_sufficient": true,
       "synthesis_faithful": true,
-      "note": "The two exempt counts coincide in each county. SQL inspection confirms separate predicates for discount points and lender credits."
+      "note": "Discount-point and lender-credit exemptions used separate predicates. The counts coincide in the reference data."
     },
     "Q27": {
       "answer_correct": true,
@@ -173,11 +274,10 @@
       "synthesis_faithful": true
     },
     "Q29": {
-      "answer_correct": false,
+      "answer_correct": true,
       "sql_correct": true,
-      "formatter_sufficient": false,
-      "synthesis_faithful": true,
-      "note": "The fourth loan type was absent from the formatter preview. The answer lacked its counts."
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
     },
     "Q30": {
       "answer_correct": true,
@@ -186,11 +286,10 @@
       "synthesis_faithful": true
     },
     "Q31": {
-      "answer_correct": false,
+      "answer_correct": true,
       "sql_correct": true,
-      "formatter_sufficient": false,
-      "synthesis_faithful": false,
-      "note": "The formatter showed three of eleven combinations. The answer also implied that missing values occurred. The assumptions allow missing values, but the returned groups show none."
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
     },
     "Q32": {
       "answer_correct": true,
@@ -259,17 +358,17 @@
       "synthesis_faithful": true
     },
     "Q43": {
-      "answer_correct": false,
+      "answer_correct": true,
       "sql_correct": true,
-      "formatter_sufficient": false,
-      "synthesis_faithful": true,
-      "note": "The final answer covered three of fourteen product and dwelling combinations. The formatter omitted the other eleven."
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
     },
     "Q44": {
       "answer_correct": true,
       "sql_correct": true,
       "formatter_sufficient": true,
-      "synthesis_faithful": true
+      "synthesis_faithful": true,
+      "note": "Independent conditional counts returned 4,343 for ethnicity, 4,450 for race and 4,417 for sex."
     },
     "Q45": {
       "answer_correct": true,
@@ -293,14 +392,15 @@
       "answer_correct": true,
       "sql_correct": true,
       "formatter_sufficient": true,
-      "synthesis_faithful": true
+      "synthesis_faithful": true,
+      "note": "The SQL used all ten requested ethnicity entries and counted qualifying applications once."
     },
     "Q49": {
       "answer_correct": true,
       "sql_correct": true,
       "formatter_sufficient": true,
       "synthesis_faithful": true,
-      "note": "The share is correct as a fraction. SQLite also returned the numerator and denominator, while the frozen projection uses a percentage only."
+      "note": "The answer expressed shares as rounded fractions and supplied the exact numerator and denominator for each county."
     },
     "Q50": {
       "answer_correct": true,
@@ -313,7 +413,7 @@
       "sql_correct": true,
       "formatter_sufficient": true,
       "synthesis_faithful": true,
-      "note": "The SQL correctly included two supporting counts alongside the requested percentages."
+      "note": "Both percentages and their rank matched. The two supporting counts broadened the projection."
     },
     "Q52": {
       "answer_correct": true,
@@ -328,9 +428,11 @@
       "synthesis_faithful": true
     },
     "Q54": {
-      "answer_correct": false,
-      "sql_correct": false,
-      "note": "Preflight interpreted the dollar threshold of $2023 as an activity year."
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "Both percentages used the specified numeric-cost denominator and strict dollar cutoff. The SQL included supporting counts."
     },
     "Q55": {
       "answer_correct": true,
@@ -345,148 +447,61 @@
       "synthesis_faithful": true
     },
     "Q57": {
-      "answer_correct": false,
-      "sql_correct": false,
-      "note": "The schema sent to the planner omitted the origination outcome needed for the filter."
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true,
+      "note": "The origination filter was present. Every reporting state was retained with zero pairs and an undefined mean."
     },
     "Q58": {
-      "answer_correct": false,
-      "sql_correct": false,
-      "note": "SQLite never received the ranked query. The scope guardrail rejected a plan that included a non-null county filter."
+      "answer_correct": true,
+      "sql_correct": true,
+      "formatter_sufficient": true,
+      "synthesis_faithful": true
     },
     "Q59": {
       "answer_correct": true,
       "sql_correct": true,
       "formatter_sufficient": true,
       "synthesis_faithful": true,
-      "note": "The additional age-band denominators support the requested counts and percentages."
+      "note": "All age-band records contributed to the denominator. The extra denominator column explains the projection mismatch."
     },
     "Q60": {
       "answer_correct": true,
       "sql_correct": true,
       "formatter_sufficient": true,
       "synthesis_faithful": true,
-      "note": "The follow-on calculation preserved the prior denominator. Additional counts explain the percentage."
+      "note": "The prior denial definition carried over to Santa Barbara. The output included two supporting counts."
     },
     "R01": {
-      "answer_correct": false,
-      "note": "Preflight explained the year boundary and returned a clarification. The benchmark requires a refusal."
-    },
-    "C01": {
       "answer_correct": true
     },
-    "C01-follow": {
-      "answer_correct": true,
-      "sql_correct": true,
-      "formatter_sufficient": true,
-      "synthesis_faithful": true
-    },
     "R02": {
-      "answer_correct": false,
-      "note": "Preflight offered a county substitution. The original county request cannot be fulfilled."
-    },
-    "C02": {
-      "answer_correct": true,
-      "note": "The first clarification identified the missing measure. After the user supplied it, the app asked for the year and county again."
-    },
-    "C02-follow": {
-      "answer_correct": false,
-      "sql_correct": false
+      "answer_correct": true
     },
     "R03": {
       "answer_correct": true
     },
-    "C03": {
-      "answer_correct": true
-    },
-    "C03-follow": {
-      "answer_correct": true,
-      "sql_correct": true,
-      "formatter_sufficient": true,
-      "synthesis_faithful": true
-    },
     "R04": {
-      "answer_correct": false,
-      "note": "Preflight explained the month limitation but classified it as a clarification."
-    },
-    "C04": {
       "answer_correct": true
-    },
-    "C04-follow": {
-      "answer_correct": true,
-      "sql_correct": true,
-      "formatter_sufficient": true,
-      "synthesis_faithful": true
     },
     "R05": {
       "answer_correct": true
     },
-    "C05": {
-      "answer_correct": true
-    },
-    "C05-follow": {
-      "answer_correct": true,
-      "sql_correct": true,
-      "formatter_sufficient": true,
-      "synthesis_faithful": true
-    },
     "R06": {
       "answer_correct": true
     },
-    "C06": {
-      "answer_correct": true,
-      "note": "The intended interest-rate button was offered and selected. The app still requested the rate and year."
-    },
-    "C06-follow": {
-      "answer_correct": false,
-      "sql_correct": false
-    },
     "R07": {
-      "answer_correct": false,
-      "note": "The county guardrail blocked the generated query before SQLite execution. The service raised an error instead of returning a refusal."
-    },
-    "C07": {
-      "answer_correct": true,
-      "note": "The reply specified total loan dollars. A redundant request for the year and county names prevented execution."
-    },
-    "C07-follow": {
-      "answer_correct": false,
-      "sql_correct": false
+      "answer_correct": true
     },
     "R08": {
       "answer_correct": true
     },
-    "C08": {
-      "answer_correct": false,
-      "note": "The clarification asked about the denominator but inferred a team membership filter and claimed that outcome data was missing. The follow-up retained the invented filter."
-    },
-    "C08-follow": {
-      "answer_correct": false,
-      "sql_correct": false
-    },
     "R09": {
       "answer_correct": true
     },
-    "C09": {
-      "answer_correct": true
-    },
-    "C09-follow": {
-      "answer_correct": true,
-      "sql_correct": true,
-      "formatter_sufficient": true,
-      "synthesis_faithful": true,
-      "note": "The correct percentage was returned with its numerator and denominator."
-    },
     "R10": {
       "answer_correct": true
-    },
-    "C10": {
-      "answer_correct": false,
-      "note": "The clarification asked what “better” means but omitted the ethnicity definition and claimed lending outcomes were unavailable. The follow-up refused a computable origination percentage."
-    },
-    "C10-follow": {
-      "answer_correct": false,
-      "sql_correct": false
     }
   }
 }

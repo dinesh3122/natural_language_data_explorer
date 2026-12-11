@@ -224,3 +224,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Generated benchmark reports
+evals/results/**/*.md
+!evals/results/v1-baseline/report.md
