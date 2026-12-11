@@ -17,7 +17,7 @@ I chose a lightweight pipeline built around SQLite, FastAPI, and hosted models. 
 
 ## Model choice and next steps
 
-I chose GPT-6.1 Terra because it stayed closest to the GPT-6.1 Sol baseline among the alternative models in the completed, reviewed runs. The table compares final first-turn responses and scripted follow-ups; deltas are changes in correct responses relative to the baseline. Exact-table scores count the 60 answerable query cases.
+I chose GPT-6.1 Terra because it stayed closest to the GPT-6.1 Sol baseline among the alternative models in the completed, reviewed runs. The table compares final first-turn responses and scripted follow-ups; deltas are changes in correct responses relative to the baseline. Exact-table scores count the 60 answerable query cases. I later ran the Hugging Face Qwen3.5 27B checkpoint in BF16 on Modal. It matched 32/60 exact query tables, compared with 44/60 for the earlier FP8 pass. I have not manually reviewed its final answers or follow-ups, so those scores remain pending and I do not use this pass to claim a user-facing accuracy improvement.
 
 | Model | First-turn responses (Δ) | Follow-ups (Δ) | Exact query tables |
 |---|---:|---:|---:|
@@ -26,10 +26,11 @@ I chose GPT-6.1 Terra because it stayed closest to the GPT-6.1 Sol baseline amon
 | GPT-6.1 Terra | 79/80 (−1) | 10/10 (+0) | 55/60 |
 | GPT-6 Luna | 68/80 (−12) | 9/10 (−1) | 49/60 |
 | Qwen3.5 27B FP8 ([report](../evals/results/modal-qwen3.5-27b-fp8/report.md)) | 58/80 (−22) | 7/10 (−3) | 44/60 |
+| Qwen3.5 27B BF16, fresh Modal pass ([report](../evals/results/modal-qwen35-text2sql/report.md)) | Pending review | Pending review | 32/60 |
 | GPT-5.4 mini | 56/80 (−24) | 4/10 (−6) | 39/60 |
 | GPT-5.4 nano | 44/80 (−36) | 3/10 (−7) | 26/60 |
 | Qwen3.5 9B ([report](../evals/results/modal-qwen3.5-9b/report.md)) | 32/80 (−48) | 2/10 (−8) | 17/60 |
 | Qwen3.5 4B ([report](../evals/results/modal-qwen3.5-4b/report.md)) | 25/80 (−55) | 2/10 (−8) | 13/60 |
 | Qwen3.5 2B ([report](../evals/results/modal-qwen3.5-2b/report.md)) | 3/80 (−77) | 0/10 (−10) | 0/60 |
 
-These are single-pass results. The Qwen runs used Modal-hosted checkpoints; cost and latency are omitted because serving conditions differ. Incomplete pilot runs and runs without a completed review are excluded. I considered fine-tuning an open model on natural-language-to-SQL tasks, but did not have time to complete that work.
+These are single-pass results. The Qwen runs used Modal-hosted checkpoints; cost is omitted because serving conditions differ. The fresh BF16 pass is listed separately: manual review of its final responses and follow-ups is pending, while its automatic exact-table score is available. The reviewed FP8 run remains the comparable Qwen result for final-answer accuracy. I considered fine-tuning an open model on natural-language-to-SQL tasks, but did not have time to complete that work.

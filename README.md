@@ -58,7 +58,8 @@ python3 scripts/smoke_test_hmda.py  # Requires the bootstrapped local database
 
 The [evaluation guide](evals/README.md) explains how to verify the frozen cases
 and run a live model benchmark. The reviewed [baseline report](evals/results/v1-baseline/report.md)
-records the reference results.
+records the reference results. The [Qwen comparison](evals/results/modal-qwen3.5-comparison.md)
+summarizes hosted model results and links to each run report.
 
 ## How it fits together
 

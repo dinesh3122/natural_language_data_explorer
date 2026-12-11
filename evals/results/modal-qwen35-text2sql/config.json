@@ -1,0 +1,47 @@
+{
+  "started_utc": "2026-12-11T12:31:07.421136+00:00",
+  "workers": 3,
+  "application_revision": "803e99621e09b445001e7940f0c77e79c0d70585",
+  "benchmark_version": "hmda-eval-v1",
+  "benchmark_sha256": "ac9b56138c76eef88978f2538ee5745c8f0f8594198fd7825dce90e341a91eea",
+  "manifest_sha256": "6afaf55d4da9bbcfc04d37554acbcbeff86a937c11f4dc5a650c224d717f82f5",
+  "database_metadata": {
+    "source_file_sha256": "13a8440eea7b275b08810d81453ebe47309937e707ab1eae0679dafd6b4f2cf8",
+    "transform_version": "1.0.0"
+  },
+  "provider_settings": {
+    "provider": "openai",
+    "model": "mahernaija/Qwen3.5-27B-Text2SQL",
+    "reasoning_effort": "medium",
+    "temperature": 0.0,
+    "timeout_seconds": 60.0,
+    "max_retries": 3,
+    "repair_attempts": 0,
+    "guardrail_repair_attempts": 0,
+    "context_tokens": 16384,
+    "max_output_tokens": 1024,
+    "max_prompt_chars": 48000
+  },
+  "hosted_checkpoint": {
+    "model_id": "mahernaija/Qwen3.5-27B-Text2SQL",
+    "revision": "a2133f4"
+  },
+  "serving": {
+    "platform": "Modal",
+    "gpu": "2x NVIDIA H100",
+    "tensor_parallel_size": 2,
+    "dtype": "bfloat16",
+    "vllm_version": "0.21.0",
+    "transformers_version": "5.8.1",
+    "cold_start_timing_captured": false,
+    "checkpoint_download_seconds_from_logs": 731.7,
+    "initial_compile_seconds_from_logs": 302
+  },
+  "deployment_script_sha256": "ca021ca8f8a31a440545c35587574e2338bad6e8073e6ba51e567e090f370766",
+  "embedding_model": "embed-v5.0-pro",
+  "top_k": 20,
+  "rrf_k": 60,
+  "max_schema_chars": 12000,
+  "confidence_threshold_exclusive": 0.7,
+  "provider_host": "dineshmrustagi--hmda-qwen35-27b-text2sql-eval-qwentext2sql.us-west.modal.direct"
+}

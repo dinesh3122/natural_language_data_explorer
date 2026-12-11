@@ -194,12 +194,16 @@ def test_compatible_endpoint_keeps_model_namespace_and_splits_chat_roles(monkeyp
     def reply(req, timeout):
         assert not req.has_header("Authorization")
         calls.append(req)
-        content = plan_json() if len(calls) == 2 else "A grounded answer."
-        return BytesIO(json.dumps({"choices": [{"message": {"content": content}}]}).encode())
+        if len(calls) == 1:
+            payload = {"data": [{"id": "qwen/test-model"}]}
+        else:
+            content = plan_json() if len(calls) == 2 else "A grounded answer."
+            payload = {"choices": [{"message": {"content": content}}]}
+        return BytesIO(json.dumps(payload).encode())
 
     monkeypatch.setattr("hmda_explorer.providers.client.urlopen", reply)
     assert instance.health().available
-    assert calls[0].full_url.endswith("/models/qwen/test-model")
+    assert calls[0].full_url.endswith("/models")
     assert instance.generate(request()).plan.kind == "query"
     assert instance.generate_answer(answer_request()).answer == "A grounded answer."
     choices_schema = json.loads(calls[1].data)["response_format"]["json_schema"]["schema"]["properties"]["choices"]

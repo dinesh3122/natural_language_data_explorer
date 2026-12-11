@@ -7,11 +7,14 @@ The local harness evaluated the same 80 root questions against each checkpoint u
 | Checkpoint and report | Correct first answers | Correct scripted follow-ups | Exact query tables | Median turn latency |
 |---|---:|---:|---:|---:|
 | [27B FP8](modal-qwen3.5-27b-fp8/report.md) | 58/80 | 7/10 | 44/60 | 7.9 s |
+| [27B BF16, fresh pass; answer review pending](modal-qwen35-text2sql/report.md) | Pending review | Pending review | 32/60 | 4.3 s |
 | [9B](modal-qwen3.5-9b/report.md) | 32/80 | 2/10 | 17/60 | 3.7 s |
 | [4B](modal-qwen3.5-4b/report.md) | 25/80 | 2/10 | 13/60 | 3.1 s |
 | [2B](modal-qwen3.5-2b/report.md) | 3/80 | 0/10 | 0/60 | 4.8 s |
 
 The first two score columns measure what the user received, including the application's deterministic fallback answers. The exact-table check also requires matching the reference projection. A correct query that returns extra supporting counts can pass review and miss the exact-table check. Median latency includes refusals and errors, so a faster failure affects the median.
+
+The fresh BF16 pass used the same 80-case dataset and local application, with the checkpoint served by vLLM on two H100 GPUs. Its report records 46/80 correct routes, 32/60 exact query tables, and 4.3 s median turn latency. Manual review of final answers and follow-ups is still pending; the automated route and table metrics should not be read as human-reviewed answer accuracy.
 
 ## Where answers failed
 
@@ -38,5 +41,7 @@ Modal used authenticated dedicated endpoints, with at most one container per end
 | [2B](modal-qwen3.5-2b/report.md) | 1 | 175 s |
 
 The 27B preset uses FP8 weights. The comparison measures the served configurations, including their inference defaults. An initial 27B attempt exposed a grammar compiler rejection of `choices.uniqueItems`. All four scored passes used the compatible request schema and the full local duplicate-choice validator. Each run's configuration pins the checkpoint revision, benchmark hash and application source hashes.
+
+The separate BF16 pass used tensor parallelism across two H100s. Its cold-start duration was not captured in the run report, so it is not included in the startup-time comparison. Modal logs recorded a 731.7 s checkpoint download and about 302 s of initial compilation; neither is included in the 4.3 s median turn latency.
 
 The previously reviewed production baseline scored 80/80 first responses and 10/10 follow-ups on the same frozen dataset. It was measured on an earlier working tree. [Production baseline](v1-baseline/report.md)

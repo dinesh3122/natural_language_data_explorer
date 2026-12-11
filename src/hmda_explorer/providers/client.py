@@ -13,7 +13,7 @@ import time
 from copy import deepcopy
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from ..config import ProviderSettings
@@ -405,10 +405,24 @@ class ProviderClient(LLMProvider):
     def health(self) -> ProviderHealth:
         try:
             if self.provider_name == "openai":
-                self._request_json(
-                    "GET", f"/models/{quote(self.model_name, safe='/')}"
-                )
-                message = "OpenAI is reachable and the configured model is available"
+                response = self._request_json("GET", "/models")
+                models = response.get("data", [])
+                model_names = {
+                    model.get("id")
+                    for model in models
+                    if isinstance(model, dict) and isinstance(model.get("id"), str)
+                }
+                if self.model_name not in model_names:
+                    return ProviderHealth(
+                        provider=self.provider_name,
+                        model=self.model_name,
+                        available=False,
+                        message=(
+                            "OpenAI-compatible provider is reachable but the "
+                            "configured model is unavailable"
+                        ),
+                    )
+                message = "OpenAI-compatible provider is reachable and the configured model is available"
             else:
                 response = self._request_json("GET", "/api/tags")
                 models = response.get("models", [])
