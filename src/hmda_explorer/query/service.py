@@ -35,6 +35,9 @@ from .schema_retrieval import (
 )
 
 
+MIN_QUERY_CONFIDENCE = 0.70
+
+
 class QueryServiceInputError(ValueError):
     """Raised when a question or request ID is invalid."""
 
@@ -172,6 +175,7 @@ class QueryService:
         plan = provider_result.plan
 
         if plan.kind == "clarification":
+            options = self._retrieval_options(retrieval)
             return QueryServiceResponse(
                 request_id=request_id,
                 question=question,
@@ -179,6 +183,7 @@ class QueryService:
                 answer=plan.clarification,
                 assumptions=plan.assumptions,
                 clarification=plan.clarification,
+                clarification_options=options,
             )
         if plan.kind == "refusal":
             return QueryServiceResponse(
@@ -188,6 +193,30 @@ class QueryService:
                 answer=plan.refusal_reason,
                 assumptions=plan.assumptions,
                 refusal_reason=plan.refusal_reason,
+            )
+
+        if (
+            field_selection is None
+            and plan.confidence is not None
+            and plan.confidence < MIN_QUERY_CONFIDENCE
+        ):
+            options = self._retrieval_options(retrieval)
+            clarification = (
+                "I am not at least 70% confident about the HMDA field or "
+                "interpretation for this question."
+            )
+            if options:
+                clarification += " Choose the closest interpretation below."
+            else:
+                clarification += " Please name the field or interpretation you want."
+            return QueryServiceResponse(
+                request_id=request_id,
+                question=question,
+                kind="clarification",
+                answer=clarification,
+                assumptions=plan.assumptions,
+                clarification=clarification,
+                clarification_options=options,
             )
 
         try:
@@ -280,6 +309,19 @@ class QueryService:
                 "field_selection is not a valid clarification option"
             )
         return field_selection
+
+    @staticmethod
+    def _retrieval_options(retrieval: Any) -> tuple[Mapping[str, str], ...]:
+        if retrieval is None:
+            return ()
+        return tuple(
+            {
+                "id": option.id,
+                "label": option.label,
+                "description": option.description,
+            }
+            for option in getattr(retrieval, "clarification_options", ())
+        )
 
     @staticmethod
     def _validate_conversation(

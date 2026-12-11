@@ -601,6 +601,33 @@ Evidence: `src/hmda_explorer/query/preflight.py`,
 `src/hmda_explorer/query/schema_retrieval.py`, `tests/test_preflight.py`,
 `tests/test_schema_retrieval.py`, and the query-service tests.
 
+## D-038 — Use a 70% provider-confidence gate with structured field choices
+
+Status: `Accepted` · Date: 2026-12-10
+
+Extend the structured query-plan contract with a provider-reported confidence
+between 0 and 1. A generated `kind="query"` plan must report confidence at or
+above `0.70` to reach SQL validation and execution. A lower-confidence plan is
+discarded as non-executable and returned as a clarification instead.
+
+When a low-confidence plan or ordinary provider clarification has retrieved
+field candidates, return the top candidates with stable IDs, labels, and
+descriptions. The Streamlit UI renders them as buttons and resubmits the
+original question with the selected field ID. An explicit user field selection
+is treated as an override of the confidence gate because the user has supplied
+the missing interpretation.
+
+This preserves the lower clarification burden for clear questions while making
+uncertainty actionable rather than silently executing a guessed interpretation.
+The confidence value is a model-reported signal, not a correctness guarantee;
+SQLGlot validation, read-only execution, identifier allowlists, strict dataset
+scope, and evaluation remain authoritative.
+
+Evidence: `src/hmda_explorer/query/query_plan.py`,
+`src/hmda_explorer/query/prompts.py`, `src/hmda_explorer/query/service.py`,
+`src/hmda_explorer/query/schema_retrieval.py`, the provider tests, and the
+query-service/UI tests.
+
 ## D-029 — Use provider-grounded answer synthesis after execution
 
 Status: `Accepted` · Date: 2026-12-10

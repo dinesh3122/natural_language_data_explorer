@@ -72,6 +72,16 @@ def test_query_plan_supports_clarification_and_refusal_without_sql():
     assert refusal.sql is None
 
 
+@pytest.mark.parametrize("confidence", [-0.01, 1.01, True, "high"])
+def test_query_plan_rejects_invalid_confidence(confidence):
+    with pytest.raises(QueryPlanValidationError, match="confidence"):
+        QueryPlan(
+            kind="query",
+            sql="SELECT 1",
+            confidence=confidence,
+        )
+
+
 def test_provider_request_uses_only_the_curated_schema():
     provider_request = request()
     names = {field["name"] for field in provider_request.schema}
@@ -185,6 +195,7 @@ def test_provider_client_retries_transport_failures_inline(monkeypatch):
                 "sql": "SELECT 1",
                 "parameters": {},
                 "assumptions": [],
+                "confidence": 0.95,
                 "clarification": None,
                 "refusal_reason": None,
             })}}]

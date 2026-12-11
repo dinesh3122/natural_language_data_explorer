@@ -237,6 +237,7 @@ class ProviderClient(LLMProvider):
                     "sql": None,
                     "parameters": {},
                     "assumptions": [],
+                    "confidence": None,
                     "clarification": None,
                     "refusal_reason": refusal.strip(),
                 }

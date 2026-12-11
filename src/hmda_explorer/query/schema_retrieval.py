@@ -488,6 +488,9 @@ class SchemaRetriever:
             selected_fields=tuple(selected),
             scores=dict(scores),
             ambiguous=ambiguous,
+            clarification_options=tuple(
+                self._clarification_option(name) for name in selected[:3]
+            ),
             semantic_used=semantic_used,
             schema_chars=len(json.dumps(schema, separators=(",", ":"))),
         )

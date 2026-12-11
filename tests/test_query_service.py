@@ -20,7 +20,10 @@ from hmda_explorer.query.service import (
     QueryService,
     QueryServiceInputError,
 )
-from hmda_explorer.query.schema_retrieval import RetrievalResult
+from hmda_explorer.query.schema_retrieval import (
+    ClarificationOption,
+    RetrievalResult,
+)
 from hmda_explorer.schema import load_schema
 
 
@@ -327,6 +330,53 @@ def test_query_service_uses_structured_field_selection_to_resume_query(tmp_path)
     assert retriever.selected == ("amount",)
     assert provider.requests[0].schema == (
         {"name": "amount", "description": "selected"},
+    )
+
+
+def test_query_service_returns_field_choices_below_confidence_threshold(tmp_path):
+    provider = StubProvider(
+        QueryPlan(
+            kind="query",
+            sql="SELECT COUNT(*) FROM v_hmda_applications LIMIT 10",
+            confidence=0.69,
+        )
+    )
+
+    class Retriever:
+        def retrieve(self, question):
+            return RetrievalResult(
+                decision="proceed",
+                schema=tuple(FakeCatalog().prompt_schema()),
+                selected_fields=("amount",),
+                clarification_options=(
+                    ClarificationOption(
+                        id="amount",
+                        label="Amount",
+                        description="Application amount.",
+                    ),
+                ),
+            )
+
+    service = QueryService(
+        provider=provider,
+        catalog=FakeCatalog(),
+        executor=ReadOnlyExecutor(database(tmp_path)),
+        guardrail_policy=GuardrailPolicy(
+            allowed_columns=frozenset(FakeCatalog.queryable_columns)
+        ),
+        schema_retriever=Retriever(),
+    )
+
+    response = service.run("How many applications had an amount?")
+
+    assert response.kind == "clarification"
+    assert response.sql is None
+    assert response.clarification_options == (
+        {
+            "id": "amount",
+            "label": "Amount",
+            "description": "Application amount.",
+        },
     )
 
 

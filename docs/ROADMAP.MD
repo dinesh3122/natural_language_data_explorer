@@ -73,8 +73,11 @@ Status: `Complete`
 - Send an explicit JSON Schema through each provider's structured-output API.
 - Require `kind` to be `query`, `clarification`, or `refusal`.
 - Require `sql` to be a string or null, `parameters` to be an object of scalar
-  values, `assumptions` to be an array of strings, and `clarification` and
-  `refusal_reason` to be strings or null.
+  values, `assumptions` to be an array of strings, `confidence` to be a number
+  from 0 to 1 or null, and `clarification` and `refusal_reason` to be strings
+  or null.
+- Require query plans to report at least 0.70 confidence; lower-confidence
+  plans become clarifications and may expose structured field-choice buttons.
 - Reject additional properties and malformed field types at the provider
   boundary.
 - Run `QueryPlan` validation after JSON-schema validation because valid JSON
@@ -181,7 +184,7 @@ Status: `Complete`
 Exit criteria met: the reproducible local run and tracked embedding cache
 load; full database validation passes, including row-by-row raw preservation;
 the data-backed smoke suite passes; diagnostics are covered for safe provider
-errors and rejected SQL; the full test suite passes (`192 passed`); and README
+errors and rejected SQL; the full test suite passes (`197 passed`); and README
 and living docs describe the current release. Phase 7 is now the next phase.
 
 ## Phase 7 — Evaluation dataset and baseline

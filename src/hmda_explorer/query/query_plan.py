@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from typing import Any, Literal, Mapping
 
@@ -22,6 +23,7 @@ QUERY_PLAN_JSON_SCHEMA: dict[str, Any] = {
         "sql",
         "parameters",
         "assumptions",
+        "confidence",
         "clarification",
         "refusal_reason",
     ],
@@ -38,6 +40,7 @@ QUERY_PLAN_JSON_SCHEMA: dict[str, Any] = {
             },
         },
         "assumptions": {"type": "array", "items": {"type": "string"}},
+        "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
         "clarification": {"type": ["string", "null"]},
         "refusal_reason": {"type": ["string", "null"]},
     },
@@ -64,6 +67,9 @@ class QueryPlan:
     sql: str | None = None
     parameters: Mapping[str, Scalar] = field(default_factory=dict)
     assumptions: tuple[str, ...] = ()
+    # Directly constructed test/static plans retain the legacy trusted default;
+    # provider JSON must include an explicit confidence value through the schema.
+    confidence: float | None = 1.0
     clarification: str | None = None
     refusal_reason: str | None = None
 
@@ -85,6 +91,16 @@ class QueryPlan:
                 raise QueryPlanValidationError(
                     "Query parameters must be scalar JSON values"
                 )
+        if self.confidence is not None:
+            if (
+                isinstance(self.confidence, bool)
+                or not isinstance(self.confidence, (int, float))
+                or not math.isfinite(float(self.confidence))
+                or not 0 <= float(self.confidence) <= 1
+            ):
+                raise QueryPlanValidationError(
+                    "Query confidence must be a number between 0 and 1"
+                )
         if any(
             not isinstance(item, str) or not item.strip()
             for item in self.assumptions
@@ -96,6 +112,10 @@ class QueryPlan:
         if self.kind == "query":
             if not self.sql or not self.sql.strip():
                 raise QueryPlanValidationError("A query plan requires SQL")
+            if self.confidence is None:
+                raise QueryPlanValidationError(
+                    "A generated query plan requires confidence"
+                )
             if self.clarification or self.refusal_reason:
                 raise QueryPlanValidationError(
                     "A query plan cannot include clarification/refusal text"
@@ -128,6 +148,7 @@ class QueryPlan:
             "sql",
             "parameters",
             "assumptions",
+            "confidence",
             "clarification",
             "refusal_reason",
         }
@@ -149,6 +170,11 @@ class QueryPlan:
             sql=mapping.get("sql"),
             parameters=dict(parameters),
             assumptions=tuple(assumptions),
+            confidence=(
+                mapping.get("confidence")
+                if "confidence" in mapping
+                else 1.0 if kind == "query" else None
+            ),
             clarification=mapping.get("clarification"),
             refusal_reason=mapping.get("refusal_reason"),
         )
@@ -159,6 +185,7 @@ class QueryPlan:
             "sql": self.sql,
             "parameters": dict(self.parameters),
             "assumptions": list(self.assumptions),
+            "confidence": self.confidence,
             "clarification": self.clarification,
             "refusal_reason": self.refusal_reason,
         }

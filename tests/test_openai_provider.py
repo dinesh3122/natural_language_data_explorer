@@ -61,6 +61,7 @@ def plan_json(kind="query") -> str:
             ),
             "parameters": {"ethnicity": "Hispanic or Latino"} if kind == "query" else {},
             "assumptions": [],
+            "confidence": 0.95 if kind == "query" else None,
             "clarification": "Which county should be used?" if kind == "clarification" else None,
             "refusal_reason": "The request is unsupported." if kind == "refusal" else None,
         }

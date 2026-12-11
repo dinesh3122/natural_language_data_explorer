@@ -61,6 +61,7 @@ def test_ollama_generate_maps_json_output_to_query_plan(monkeypatch):
                     "sql": "SELECT COUNT(*) AS application_count FROM v_hmda_applications",
                     "parameters": {},
                     "assumptions": [],
+                    "confidence": 0.95,
                     "clarification": None,
                     "refusal_reason": None,
                 }
@@ -145,6 +146,7 @@ def test_ollama_converts_contradictory_query_with_clarification_to_clarification
                     "sql": "SELECT COUNT(*) FROM v_hmda_applications LIMIT 1",
                     "parameters": {},
                     "assumptions": [],
+                    "confidence": 0.40,
                     "clarification": (
                         "Which HMDA field's exempt status should be counted?"
                     ),
@@ -223,6 +225,7 @@ def test_ollama_can_make_one_bounded_repair_attempt_when_enabled(monkeypatch):
                     "sql": None,
                     "parameters": {},
                     "assumptions": [],
+                    "confidence": None,
                     "clarification": "Which county should be used?",
                     "refusal_reason": None,
                 }
