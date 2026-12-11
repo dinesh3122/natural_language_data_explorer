@@ -11,7 +11,7 @@ deterministic answer formatter, FastAPI API, and Streamlit UI are implemented.
 Phase 6 end-to-end hardening is complete: deterministic
 preflight, hybrid column retrieval, provider prompt budgets, full database
 validation, data-backed smoke tests, and diagnostic redaction are verified.
-Phase 7 evaluation work is next.
+Phase 7 has a [frozen 80-question benchmark with verified reference results](evals/README.md). The headless model baseline is pending.
 
 SQL guardrails are intentionally limited to read-only statement safety, table
 and catalog boundaries, dangerous functions, malformed/smuggled input, join
@@ -197,7 +197,7 @@ attempt by default, with exponential backoff. The retry loop is inline in the
 provider client and can be configured through `.env`; malformed model output
 fails immediately and health checks remain single-pass.
 
-The current test suite contains 198 tests, including individual-field BM25 and
+The current test suite covers individual-field BM25 and
 semantic ranking, permanent-cache behavior, ambiguity handling, prompt budget
 enforcement, provider-grounded answer synthesis with deterministic fallback,
 safe API diagnostics, and strict rejection of out-of-scope years or counties.

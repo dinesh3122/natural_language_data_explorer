@@ -9,9 +9,8 @@ provider-neutral contract and consolidated client for OpenAI `gpt-6.1-sol`
 plus Ollama fallback are complete and tested. SQLGlot guardrails and the
 read-only SQLite executor are now implemented and tested.
 The synchronous query service, deterministic answer formatter, and FastAPI
-router are now implemented and tested. Streamlit UI and evaluation work remain
-planned. The Streamlit UI is now implemented and tested as a thin client over
-the API; evaluation work remains planned.
+router are now implemented and tested. The Streamlit UI calls the API.
+Phase 7 has a frozen evaluation set and reference answers. The model harness and baseline report are pending.
 
 The roadmap is ordered by dependency. A phase is complete only when its exit criteria are met and the relevant docs are updated. The first application is implemented before evaluation expansion and model optimization, as requested.
 
@@ -190,9 +189,9 @@ and living docs describe the current release. Phase 7 is now the next phase.
 
 ## Phase 7 — Evaluation dataset and baseline
 
-Status: `Planned after first app`
+Status: `In progress — benchmark v1 frozen; model baseline pending`
 
-- Freeze representative questions with expected query/result semantics, category, difficulty, and edge-case annotations.
+- Completed: [80 evaluation questions](../evals/hmda_v1.json), including 60 answerable queries, 10 refusals, 10 clarifications and scripted follow-ups. Positive cases exercise 106 of 128 queryable columns. [Verification and scoring](../evals/README.md) documents deterministic failures.
 - Use the tracked `data/application_schema.csv` export as the starting field
   catalog for evaluation cases; keep raw audit-only columns out of the eval
   question surface.

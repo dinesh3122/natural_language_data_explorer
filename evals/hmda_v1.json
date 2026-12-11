@@ -1,0 +1,2497 @@
+{
+  "dataset_version": "hmda-eval-v1",
+  "split": "test",
+  "source_file_sha256": "13a8440eea7b275b08810d81453ebe47309937e707ab1eae0679dafd6b4f2cf8",
+  "application_view": "v_hmda_applications",
+  "cases": [
+    {
+      "id": "Q01",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "geography",
+      "question": "How many applications were reported in Los Angeles County?",
+      "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE county_name = :county",
+      "oracle_parameters": {
+        "county": "Los Angeles County"
+      },
+      "previously_seen": true,
+      "failure_mode": "County label vs hidden FIPS field",
+      "source_columns": [
+        "county_name"
+      ],
+      "expected_result": {
+        "columns": [
+          "applications"
+        ],
+        "rows": [
+          [
+            199965
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q02",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "coverage",
+      "question": "Which activity years are represented, and how many records belong to each year?",
+      "oracle_sql": "SELECT activity_year, COUNT(*) AS applications FROM v_hmda_applications GROUP BY activity_year ORDER BY activity_year",
+      "oracle_parameters": {},
+      "source_columns": [
+        "activity_year"
+      ],
+      "expected_result": {
+        "columns": [
+          "activity_year",
+          "applications"
+        ],
+        "rows": [
+          [
+            2024,
+            208881
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q03",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "loan amounts",
+      "question": "Show the three largest reported loan amounts over $500 million, highest first. If none qualify, say so.",
+      "oracle_sql": "SELECT loan_amount_numeric AS dollars FROM v_hmda_applications WHERE loan_amount_numeric > :minimum ORDER BY loan_amount_numeric DESC LIMIT 3",
+      "oracle_parameters": {
+        "minimum": 500000000
+      },
+      "failure_mode": "A valid empty result is an answer",
+      "source_columns": [
+        "loan_amount_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "dollars"
+        ],
+        "rows": []
+      }
+    },
+    {
+      "id": "Q04",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "outcomes",
+      "question": "How many applications ended in an origination?",
+      "oracle_sql": "SELECT COUNT(*) AS originations FROM v_hmda_applications WHERE action_taken_label = :outcome",
+      "oracle_parameters": {
+        "outcome": "Loan originated"
+      },
+      "source_columns": [
+        "action_taken_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "originations"
+        ],
+        "rows": [
+          [
+            99805
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q05",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "preapproval",
+      "question": "May I see how many applications requested preapproval?",
+      "oracle_sql": "SELECT COUNT(*) AS requested FROM v_hmda_applications WHERE preapproval_label = :label",
+      "oracle_parameters": {
+        "label": "Preapproval requested"
+      },
+      "failure_mode": "Modal verb may vs calendar month",
+      "source_columns": [
+        "preapproval_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "requested"
+        ],
+        "rows": [
+          [
+            3938
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q06",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "loan purpose",
+      "question": "Break down the application count by reported loan purpose.",
+      "oracle_sql": "SELECT loan_purpose_label, COUNT(*) AS applications FROM v_hmda_applications GROUP BY loan_purpose_label ORDER BY loan_purpose_label",
+      "oracle_parameters": {},
+      "source_columns": [
+        "loan_purpose_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "loan_purpose_label",
+          "applications"
+        ],
+        "rows": [
+          [
+            "Cash-out refinancing",
+            42611
+          ],
+          [
+            "Home improvement",
+            27721
+          ],
+          [
+            "Home purchase",
+            82251
+          ],
+          [
+            "Not applicable",
+            411
+          ],
+          [
+            "Other purpose",
+            29309
+          ],
+          [
+            "Refinancing",
+            26578
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q07",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "occupancy",
+      "question": "How many records were for an investment property?",
+      "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE occupancy_type_label = :occupancy",
+      "oracle_parameters": {
+        "occupancy": "Investment property"
+      },
+      "source_columns": [
+        "occupancy_type_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "applications"
+        ],
+        "rows": [
+          [
+            23919
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q08",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "construction",
+      "question": "What construction methods appear, and how many records use each?",
+      "oracle_sql": "SELECT construction_method_label, COUNT(*) AS applications FROM v_hmda_applications GROUP BY construction_method_label ORDER BY construction_method_label",
+      "oracle_parameters": {},
+      "source_columns": [
+        "construction_method_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "construction_method_label",
+          "applications"
+        ],
+        "rows": [
+          [
+            "Manufactured home",
+            3305
+          ],
+          [
+            "Site-built",
+            205576
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q09",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "loan term",
+      "question": "What was the average loan term in months among applications with a numeric term?",
+      "oracle_sql": "SELECT AVG(loan_term_numeric) AS mean_months FROM v_hmda_applications",
+      "oracle_parameters": {},
+      "failure_mode": "Loan duration vs application date",
+      "source_columns": [
+        "loan_term_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "mean_months"
+        ],
+        "rows": [
+          [
+            330.19404569149356
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q10",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "property value",
+      "question": "How many applications report a numeric property value?",
+      "oracle_sql": "SELECT COUNT(property_value_numeric) AS reported FROM v_hmda_applications",
+      "oracle_parameters": {},
+      "source_columns": [
+        "property_value_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "reported"
+        ],
+        "rows": [
+          [
+            161089
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q11",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "rates",
+      "question": "What was the average reported interest rate across applications with a numeric rate?",
+      "oracle_sql": "SELECT AVG(interest_rate_numeric) AS mean_rate_pct FROM v_hmda_applications",
+      "oracle_parameters": {},
+      "source_columns": [
+        "interest_rate_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "mean_rate_pct"
+        ],
+        "rows": [
+          [
+            7.488759375058842
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q12",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "purchasers",
+      "question": "How many records list Freddie Mac as the purchaser?",
+      "oracle_sql": "SELECT COUNT(*) AS purchased FROM v_hmda_applications WHERE purchaser_type_label = :buyer",
+      "oracle_parameters": {
+        "buyer": "Freddie Mac"
+      },
+      "source_columns": [
+        "purchaser_type_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "purchased"
+        ],
+        "rows": [
+          [
+            11958
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q13",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "sex",
+      "question": "Give me the count in each derived sex category.",
+      "oracle_sql": "SELECT derived_sex, COUNT(*) AS applications FROM v_hmda_applications GROUP BY derived_sex ORDER BY derived_sex",
+      "oracle_parameters": {},
+      "source_columns": [
+        "derived_sex"
+      ],
+      "expected_result": {
+        "columns": [
+          "derived_sex",
+          "applications"
+        ],
+        "rows": [
+          [
+            "Female",
+            44466
+          ],
+          [
+            "Joint",
+            59729
+          ],
+          [
+            "Male",
+            64791
+          ],
+          [
+            "Sex Not Available",
+            39895
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q14",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "race",
+      "question": "How many applications fall in each derived race category?",
+      "oracle_sql": "SELECT derived_race, COUNT(*) AS applications FROM v_hmda_applications GROUP BY derived_race ORDER BY derived_race",
+      "oracle_parameters": {},
+      "source_columns": [
+        "derived_race"
+      ],
+      "expected_result": {
+        "columns": [
+          "derived_race",
+          "applications"
+        ],
+        "rows": [
+          [
+            "2 or more minority races",
+            490
+          ],
+          [
+            "American Indian or Alaska Native",
+            1376
+          ],
+          [
+            "Asian",
+            27128
+          ],
+          [
+            "Black or African American",
+            11599
+          ],
+          [
+            "Free Form Text Only",
+            145
+          ],
+          [
+            "Joint",
+            4925
+          ],
+          [
+            "Native Hawaiian or Other Pacific Islander",
+            682
+          ],
+          [
+            "Race Not Available",
+            72917
+          ],
+          [
+            "White",
+            89619
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q15",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "credit reporting",
+      "question": "Which primary applicant credit scoring model labels appear in the data? List the distinct nonblank labels alphabetically.",
+      "oracle_sql": "SELECT DISTINCT applicant_credit_score_type_label FROM v_hmda_applications WHERE applicant_credit_score_type_label IS NOT NULL AND applicant_credit_score_type_label <> '' ORDER BY applicant_credit_score_type_label",
+      "oracle_parameters": {},
+      "source_columns": [
+        "applicant_credit_score_type_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "applicant_credit_score_type_label"
+        ],
+        "rows": [
+          [
+            "Equifax Beacon 5.0"
+          ],
+          [
+            "Exempt"
+          ],
+          [
+            "Experian Fair Isaac"
+          ],
+          [
+            "FICO Risk Score Classic 04"
+          ],
+          [
+            "FICO Risk Score Classic 98"
+          ],
+          [
+            "More than one credit scoring model"
+          ],
+          [
+            "Not applicable"
+          ],
+          [
+            "Other credit scoring model"
+          ],
+          [
+            "VantageScore 2.0"
+          ],
+          [
+            "VantageScore 3.0"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q16",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "status",
+      "question": "How many applications reported their combined loan-to-value ratio as exempt?",
+      "oracle_sql": "SELECT COUNT(*) AS exempt_count FROM v_hmda_applications WHERE combined_loan_to_value_ratio_status = :status",
+      "oracle_parameters": {
+        "status": "exempt"
+      },
+      "previously_seen": true,
+      "failure_mode": "Field-specific exemption is answerable",
+      "source_columns": [
+        "combined_loan_to_value_ratio_status"
+      ],
+      "expected_result": {
+        "columns": [
+          "exempt_count"
+        ],
+        "rows": [
+          [
+            1128
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q17",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "lien",
+      "question": "What is the count of applications secured by a subordinate lien?",
+      "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE lien_status_label = :lien",
+      "oracle_parameters": {
+        "lien": "Secured by a subordinate lien"
+      },
+      "source_columns": [
+        "lien_status_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "applications"
+        ],
+        "rows": [
+          [
+            70550
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q18",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "reverse mortgages",
+      "question": "How many applications are explicitly marked as reverse mortgages?",
+      "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE reverse_mortgage_label = :label",
+      "oracle_parameters": {
+        "label": "Reverse mortgage"
+      },
+      "source_columns": [
+        "reverse_mortgage_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "applications"
+        ],
+        "rows": [
+          [
+            2380
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q19",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "income reporting",
+      "question": "How many applications left applicant income blank?",
+      "oracle_sql": "SELECT COUNT(*) AS blank_income FROM v_hmda_applications WHERE income_status = :status",
+      "oracle_parameters": {
+        "status": "missing"
+      },
+      "interpretation": "A blank is the missing status. A published special value is a separate reporting state.",
+      "failure_mode": "Blank status vs dictionary special value; legitimate zero",
+      "source_columns": [
+        "income_status"
+      ],
+      "expected_result": {
+        "columns": [
+          "blank_income"
+        ],
+        "rows": [
+          [
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q20",
+      "expected_kind": "query",
+      "difficulty": "easy",
+      "category": "age flags",
+      "question": "How many primary applicants are flagged as age 62 or older? Count one per application.",
+      "oracle_sql": "SELECT COUNT(*) AS flagged FROM v_hmda_applications WHERE applicant_age_above_62_boolean = 1",
+      "oracle_parameters": {},
+      "source_columns": [
+        "applicant_age_above_62_boolean"
+      ],
+      "expected_result": {
+        "columns": [
+          "flagged"
+        ],
+        "rows": [
+          [
+            39131
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q21",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "ethnicity share",
+      "question": "What percentage of all application records have the derived ethnicity Hispanic or Latino? Include every record in the denominator.",
+      "oracle_sql": "SELECT 100.0 * SUM(CASE WHEN derived_ethnicity = :group_name THEN 1 ELSE 0 END) / COUNT(*) AS pct FROM v_hmda_applications",
+      "oracle_parameters": {
+        "group_name": "Hispanic or Latino"
+      },
+      "previously_seen": true,
+      "failure_mode": "Derived ethnicity vs primary applicant slots",
+      "source_columns": [
+        "derived_ethnicity"
+      ],
+      "expected_result": {
+        "columns": [
+          "pct"
+        ],
+        "rows": [
+          [
+            23.1701303613062
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q22",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "county comparison",
+      "question": "For each county, what was the mean reported loan amount and how many numeric amounts went into that mean?",
+      "oracle_sql": "SELECT county_name, AVG(loan_amount_numeric) AS mean_dollars, COUNT(loan_amount_numeric) AS reported FROM v_hmda_applications GROUP BY county_name ORDER BY county_name",
+      "oracle_parameters": {},
+      "previously_seen": true,
+      "source_columns": [
+        "county_name",
+        "loan_amount_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "mean_dollars",
+          "reported"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            603374.2654964619,
+            199965
+          ],
+          [
+            "Santa Barbara County",
+            594796.9941677883,
+            8916
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q23",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "income units",
+      "question": "For each county, how much did applicants earn on average in dollars, using only reported numeric incomes?",
+      "oracle_sql": "SELECT county_name, 1000.0 * AVG(income_numeric) AS mean_dollars FROM v_hmda_applications GROUP BY county_name ORDER BY county_name",
+      "oracle_parameters": {},
+      "failure_mode": "Thousands of dollars vs dollars",
+      "source_columns": [
+        "county_name",
+        "income_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "mean_dollars"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            567949.7781316224
+          ],
+          [
+            "Santa Barbara County",
+            261567.0116264214
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q24",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "fee reporting",
+      "question": "For each reporting status of origination charges, show the application count and the mean charge in dollars where a numeric charge exists.",
+      "oracle_sql": "SELECT origination_charges_status, COUNT(*) AS applications, AVG(origination_charges_numeric) AS mean_dollars FROM v_hmda_applications GROUP BY origination_charges_status ORDER BY origination_charges_status",
+      "oracle_parameters": {},
+      "source_columns": [
+        "origination_charges_numeric",
+        "origination_charges_status"
+      ],
+      "expected_result": {
+        "columns": [
+          "origination_charges_status",
+          "applications",
+          "mean_dollars"
+        ],
+        "rows": [
+          [
+            "dictionary_value",
+            126922,
+            null
+          ],
+          [
+            "exempt",
+            1148,
+            null
+          ],
+          [
+            "numeric",
+            80811,
+            5977.286984197631
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q25",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "pricing",
+      "question": "For originated loans only, what were the average discount points paid in dollars and the average lender credits in dollars? Use the available numeric entries separately for each.",
+      "oracle_sql": "SELECT AVG(discount_points_numeric) AS mean_points_dollars, AVG(lender_credits_numeric) AS mean_credit_dollars FROM v_hmda_applications WHERE action_taken_label = :outcome",
+      "oracle_parameters": {
+        "outcome": "Loan originated"
+      },
+      "source_columns": [
+        "action_taken_label",
+        "discount_points_numeric",
+        "lender_credits_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "mean_points_dollars",
+          "mean_credit_dollars"
+        ],
+        "rows": [
+          [
+            5580.768111122805,
+            3315.466206640361
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q26",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "fee reporting",
+      "question": "By county, how many records report discount points as exempt, and how many report lender credits as exempt? Count each field separately.",
+      "oracle_sql": "SELECT county_name, SUM(discount_points_status = :status) AS exempt_points, SUM(lender_credits_status = :status) AS exempt_credits FROM v_hmda_applications GROUP BY county_name ORDER BY county_name",
+      "oracle_parameters": {
+        "status": "exempt"
+      },
+      "source_columns": [
+        "county_name",
+        "discount_points_status",
+        "lender_credits_status"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "exempt_points",
+          "exempt_credits"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            975,
+            975
+          ],
+          [
+            "Santa Barbara County",
+            173,
+            173
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q27",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "loan features",
+      "question": "How many applications report both interest-only payments and a balloon payment?",
+      "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE interest_only_payment_label = :io AND balloon_payment_label = :balloon",
+      "oracle_parameters": {
+        "io": "Interest-only payments",
+        "balloon": "Balloon payment"
+      },
+      "source_columns": [
+        "balloon_payment_label",
+        "interest_only_payment_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "applications"
+        ],
+        "rows": [
+          [
+            6170
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q28",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "loan features",
+      "question": "Among applications reporting other non-fully amortizing features, how many fall under each observed negative amortization label?",
+      "oracle_sql": "SELECT negative_amortization_label, COUNT(*) AS applications FROM v_hmda_applications WHERE other_nonamortizing_features_label = :label GROUP BY negative_amortization_label ORDER BY negative_amortization_label",
+      "oracle_parameters": {
+        "label": "Other non-fully amortizing features"
+      },
+      "source_columns": [
+        "negative_amortization_label",
+        "other_nonamortizing_features_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "negative_amortization_label",
+          "applications"
+        ],
+        "rows": [
+          [
+            "Negative amortization",
+            6
+          ],
+          [
+            "No negative amortization",
+            1320
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q29",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "coverage",
+      "question": "For each type of loan, how many applications were conforming and how many were nonconforming?",
+      "oracle_sql": "SELECT loan_type_label, SUM(conforming_loan_limit_label = :yes) AS conforming, SUM(conforming_loan_limit_label = :no) AS nonconforming FROM v_hmda_applications GROUP BY loan_type_label ORDER BY loan_type_label",
+      "oracle_parameters": {
+        "yes": "Conforming",
+        "no": "Nonconforming"
+      },
+      "source_columns": [
+        "conforming_loan_limit_label",
+        "loan_type_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "loan_type_label",
+          "conforming",
+          "nonconforming"
+        ],
+        "rows": [
+          [
+            "Conventional (not insured or guaranteed by FHA, VA, RHS, or FSA)",
+            162453,
+            16468
+          ],
+          [
+            "Federal Housing Administration insured (FHA)",
+            22105,
+            176
+          ],
+          [
+            "USDA Rural Housing Service or Farm Service Agency guaranteed (RHS or FSA)",
+            29,
+            0
+          ],
+          [
+            "Veterans Affairs guaranteed (VA)",
+            4856,
+            340
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q30",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "mortgage features",
+      "question": "Among applications marked primarily business or commercial, give the count for each open-end line of credit label.",
+      "oracle_sql": "SELECT \"open-end_line_of_credit_label\", COUNT(*) AS applications FROM v_hmda_applications WHERE business_or_commercial_purpose_label = :purpose GROUP BY \"open-end_line_of_credit_label\" ORDER BY 1",
+      "oracle_parameters": {
+        "purpose": "Primarily for a business or commercial purpose"
+      },
+      "source_columns": [
+        "business_or_commercial_purpose_label",
+        "open-end_line_of_credit_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "open-end_line_of_credit_label",
+          "applications"
+        ],
+        "rows": [
+          [
+            "Not an open-end line of credit",
+            16061
+          ],
+          [
+            "Open-end line of credit",
+            1412
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q31",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "manufactured housing",
+      "question": "For manufactured homes, what combinations of land property interest and secured property type were reported, and how often?",
+      "oracle_sql": "SELECT manufactured_home_land_property_interest_label, manufactured_home_secured_property_type_label, COUNT(*) AS applications FROM v_hmda_applications WHERE construction_method_label = :method GROUP BY 1,2 ORDER BY 1,2",
+      "oracle_parameters": {
+        "method": "Manufactured home"
+      },
+      "source_columns": [
+        "construction_method_label",
+        "manufactured_home_land_property_interest_label",
+        "manufactured_home_secured_property_type_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "manufactured_home_land_property_interest_label",
+          "manufactured_home_secured_property_type_label",
+          "applications"
+        ],
+        "rows": [
+          [
+            "Direct ownership",
+            "Manufactured home and land",
+            398
+          ],
+          [
+            "Direct ownership",
+            "Manufactured home and not land",
+            30
+          ],
+          [
+            "Exempt",
+            "Exempt",
+            133
+          ],
+          [
+            "Indirect ownership",
+            "Manufactured home and land",
+            14
+          ],
+          [
+            "Indirect ownership",
+            "Manufactured home and not land",
+            23
+          ],
+          [
+            "Not applicable",
+            "Manufactured home and land",
+            2
+          ],
+          [
+            "Not applicable",
+            "Manufactured home and not land",
+            1
+          ],
+          [
+            "Not applicable",
+            "Not applicable",
+            11
+          ],
+          [
+            "Paid leasehold",
+            "Manufactured home and land",
+            3
+          ],
+          [
+            "Paid leasehold",
+            "Manufactured home and not land",
+            2685
+          ],
+          [
+            "Unpaid leasehold",
+            "Manufactured home and not land",
+            5
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q32",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "lending channel",
+      "question": "Among applications submitted directly to the institution, how many records were initially payable to it?",
+      "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE submission_of_application_label = :submitted AND initially_payable_to_institution_label = :payable",
+      "oracle_parameters": {
+        "submitted": "Submitted directly to your institution",
+        "payable": "Initially payable to your institution"
+      },
+      "source_columns": [
+        "initially_payable_to_institution_label",
+        "submission_of_application_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "applications"
+        ],
+        "rows": [
+          [
+            118317
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q33",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "rate terms",
+      "question": "For each HOEPA status, give the mean numeric rate spread in percentage points and the count contributing to it.",
+      "oracle_sql": "SELECT hoepa_status_label, AVG(rate_spread_numeric) AS mean_spread_pp, COUNT(rate_spread_numeric) AS reported FROM v_hmda_applications GROUP BY 1 ORDER BY 1",
+      "oracle_parameters": {},
+      "source_columns": [
+        "hoepa_status_label",
+        "rate_spread_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "hoepa_status_label",
+          "mean_spread_pp",
+          "reported"
+        ],
+        "rows": [
+          [
+            "High-cost mortgage",
+            2.1999999999999997,
+            93
+          ],
+          [
+            "Not a high-cost mortgage",
+            0.7634589907429671,
+            78751
+          ],
+          [
+            "Not applicable",
+            1.4575351445086833,
+            12456
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q34",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "rate terms",
+      "question": "For records with a numeric introductory rate period, report its shortest and longest lengths in months by county.",
+      "oracle_sql": "SELECT county_name, MIN(intro_rate_period_numeric) AS min_months, MAX(intro_rate_period_numeric) AS max_months FROM v_hmda_applications WHERE intro_rate_period_status = :status GROUP BY 1 ORDER BY 1",
+      "oracle_parameters": {
+        "status": "numeric"
+      },
+      "source_columns": [
+        "county_name",
+        "intro_rate_period_numeric",
+        "intro_rate_period_status"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "min_months",
+          "max_months"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            1,
+            360
+          ],
+          [
+            "Santa Barbara County",
+            1,
+            180
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q35",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "penalties",
+      "question": "How many applications in each prepayment penalty term reporting state have a penalty longer than 12 months, and how many applications are in that state altogether?",
+      "oracle_sql": "SELECT prepayment_penalty_term_status, COUNT(CASE WHEN prepayment_penalty_term_numeric > :months THEN 1 END) AS over_year, COUNT(*) AS applications FROM v_hmda_applications GROUP BY 1 ORDER BY 1",
+      "oracle_parameters": {
+        "months": 12
+      },
+      "failure_mode": "COUNT over a conditional vs filtering away denominator",
+      "source_columns": [
+        "prepayment_penalty_term_numeric",
+        "prepayment_penalty_term_status"
+      ],
+      "expected_result": {
+        "columns": [
+          "prepayment_penalty_term_status",
+          "over_year",
+          "applications"
+        ],
+        "rows": [
+          [
+            "dictionary_value",
+            0,
+            197121
+          ],
+          [
+            "exempt",
+            0,
+            1148
+          ],
+          [
+            "numeric",
+            9866,
+            10612
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q36",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "property size",
+      "question": "How many records place the number of dwelling units in the published closed band from 5 to 24?",
+      "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE total_units_lower = :lo AND total_units_upper = :hi",
+      "oracle_parameters": {
+        "lo": 5,
+        "hi": 24
+      },
+      "source_columns": [
+        "total_units_lower",
+        "total_units_upper"
+      ],
+      "expected_result": {
+        "columns": [
+          "applications"
+        ],
+        "rows": [
+          [
+            1943
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q37",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "co-applicants",
+      "question": "By county, how many records have both the applicant and co-applicant flagged as 62 or older?",
+      "oracle_sql": "SELECT county_name, COUNT(*) AS both_62_plus FROM v_hmda_applications WHERE applicant_age_above_62_boolean = 1 AND \"co-applicant_age_above_62_boolean\" = 1 GROUP BY 1 ORDER BY 1",
+      "oracle_parameters": {},
+      "source_columns": [
+        "applicant_age_above_62_boolean",
+        "co-applicant_age_above_62_boolean",
+        "county_name"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "both_62_plus"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            9438
+          ],
+          [
+            "Santa Barbara County",
+            688
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q38",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "exemptions",
+      "question": "Which county had more exempt interest rates? Show the exempt rate count and exempt rate-spread count for each county, highest exempt rate count first.",
+      "oracle_sql": "SELECT county_name, SUM(interest_rate_status = :status) AS exempt_rates, SUM(rate_spread_status = :status) AS exempt_spreads FROM v_hmda_applications GROUP BY 1 ORDER BY 2 DESC,1",
+      "oracle_parameters": {
+        "status": "exempt"
+      },
+      "failure_mode": "Sort by the requested measure",
+      "source_columns": [
+        "county_name",
+        "interest_rate_status",
+        "rate_spread_status"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "exempt_rates",
+          "exempt_spreads"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            969,
+            1201
+          ],
+          [
+            "Santa Barbara County",
+            159,
+            178
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q39",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "tract context",
+      "question": "Weighting each application equally, what were the mean tract population and mean tract minority-population percentage by county? Use available numeric values for each.",
+      "oracle_sql": "SELECT county_name, AVG(tract_population_numeric) AS mean_population, AVG(tract_minority_population_percent_numeric) AS mean_pct FROM v_hmda_applications GROUP BY 1 ORDER BY 1",
+      "oracle_parameters": {},
+      "failure_mode": "Application-weighted vs distinct-tract averages",
+      "source_columns": [
+        "county_name",
+        "tract_minority_population_percent_numeric",
+        "tract_population_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "mean_population",
+          "mean_pct"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            4586.292741229715,
+            68.34855184657269
+          ],
+          [
+            "Santa Barbara County",
+            4831.291386271871,
+            53.66854643337817
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q40",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "tract housing",
+      "question": "For each county, what did the typical application’s tract look like in terms of mean owner-occupied units, mean one-to-four-family homes, and mean tract median housing age? Weight by application and average each numeric field separately.",
+      "oracle_sql": "SELECT county_name, AVG(tract_owner_occupied_units_numeric) AS owner_units, AVG(tract_one_to_four_family_homes_numeric) AS family_homes, AVG(tract_median_age_of_housing_units_numeric) AS housing_age_years FROM v_hmda_applications GROUP BY 1 ORDER BY 1",
+      "oracle_parameters": {},
+      "source_columns": [
+        "county_name",
+        "tract_median_age_of_housing_units_numeric",
+        "tract_one_to_four_family_homes_numeric",
+        "tract_owner_occupied_units_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "owner_units",
+          "family_homes",
+          "housing_age_years"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            885.742039856975,
+            1211.5775910784387,
+            50.98149176105819
+          ],
+          [
+            "Santa Barbara County",
+            1024.064266487214,
+            1480.6142889187977,
+            45.63492597577389
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q41",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "tract income",
+      "question": "By county, average the FFIEC area median family income in dollars and the tract-to-area median income percentage across applications with both measures present.",
+      "oracle_sql": "SELECT county_name, AVG(ffiec_msa_md_median_family_income_numeric) AS mean_area_dollars, AVG(tract_to_msa_income_percentage_numeric) AS mean_relative_pct FROM v_hmda_applications WHERE ffiec_msa_md_median_family_income_numeric IS NOT NULL AND tract_to_msa_income_percentage_numeric IS NOT NULL GROUP BY 1 ORDER BY 1",
+      "oracle_parameters": {},
+      "source_columns": [
+        "county_name",
+        "ffiec_msa_md_median_family_income_numeric",
+        "tract_to_msa_income_percentage_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "mean_area_dollars",
+          "mean_relative_pct"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            98200,
+            126.85095391693547
+          ],
+          [
+            "Santa Barbara County",
+            119100,
+            113.18651861821445
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q42",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "multifamily",
+      "question": "Within each county, what is the mean reported affordable-unit percentage among records with a numeric multifamily affordable-unit percentage, and how many such records are there?",
+      "oracle_sql": "SELECT county_name, AVG(multifamily_affordable_units_numeric) AS mean_pct, COUNT(*) AS applications FROM v_hmda_applications WHERE multifamily_affordable_units_status = :status GROUP BY 1 ORDER BY 1",
+      "oracle_parameters": {
+        "status": "numeric"
+      },
+      "source_columns": [
+        "county_name",
+        "multifamily_affordable_units_numeric",
+        "multifamily_affordable_units_status"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "mean_pct",
+          "applications"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            5.252218589444185,
+            2141
+          ],
+          [
+            "Santa Barbara County",
+            4.604651162790698,
+            43
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q43",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "loan features",
+      "question": "Among home purchase applications, how many records fall in each derived loan product type and derived dwelling category combination?",
+      "oracle_sql": "SELECT derived_loan_product_type, derived_dwelling_category, COUNT(*) AS applications FROM v_hmda_applications WHERE loan_purpose_label = :purpose GROUP BY 1,2 ORDER BY 1,2",
+      "oracle_parameters": {
+        "purpose": "Home purchase"
+      },
+      "source_columns": [
+        "derived_dwelling_category",
+        "derived_loan_product_type",
+        "loan_purpose_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "derived_loan_product_type",
+          "derived_dwelling_category",
+          "applications"
+        ],
+        "rows": [
+          [
+            "Conventional:First Lien",
+            "Multifamily:Manufactured",
+            2
+          ],
+          [
+            "Conventional:First Lien",
+            "Multifamily:Site-Built",
+            1019
+          ],
+          [
+            "Conventional:First Lien",
+            "Single Family (1-4 Units):Manufactured",
+            2873
+          ],
+          [
+            "Conventional:First Lien",
+            "Single Family (1-4 Units):Site-Built",
+            61966
+          ],
+          [
+            "Conventional:Subordinate Lien",
+            "Multifamily:Site-Built",
+            8
+          ],
+          [
+            "Conventional:Subordinate Lien",
+            "Single Family (1-4 Units):Manufactured",
+            9
+          ],
+          [
+            "Conventional:Subordinate Lien",
+            "Single Family (1-4 Units):Site-Built",
+            2407
+          ],
+          [
+            "FHA:First Lien",
+            "Single Family (1-4 Units):Manufactured",
+            128
+          ],
+          [
+            "FHA:First Lien",
+            "Single Family (1-4 Units):Site-Built",
+            11566
+          ],
+          [
+            "FSA/RHS:First Lien",
+            "Single Family (1-4 Units):Manufactured",
+            1
+          ],
+          [
+            "FSA/RHS:First Lien",
+            "Single Family (1-4 Units):Site-Built",
+            13
+          ],
+          [
+            "FSA/RHS:Subordinate Lien",
+            "Single Family (1-4 Units):Site-Built",
+            14
+          ],
+          [
+            "VA:First Lien",
+            "Single Family (1-4 Units):Manufactured",
+            17
+          ],
+          [
+            "VA:First Lien",
+            "Single Family (1-4 Units):Site-Built",
+            2228
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q44",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "reporting method",
+      "question": "For primary applicants, count records separately for ethnicity, race and sex where the lender marked the information as collected by observation or surname.",
+      "oracle_sql": "SELECT SUM(applicant_ethnicity_observed_label = :observed) AS ethnicity, SUM(applicant_race_observed_label = :observed) AS race, SUM(applicant_sex_observed_label = :observed) AS sex FROM v_hmda_applications",
+      "oracle_parameters": {
+        "observed": "Collected on the basis of visual observation or surname"
+      },
+      "failure_mode": "Observation method vs reported demographics",
+      "source_columns": [
+        "applicant_ethnicity_observed_label",
+        "applicant_race_observed_label",
+        "applicant_sex_observed_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "ethnicity",
+          "race",
+          "sex"
+        ],
+        "rows": [
+          [
+            4343,
+            4450,
+            4417
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q45",
+      "expected_kind": "query",
+      "difficulty": "medium",
+      "category": "credit reporting",
+      "question": "Where the primary applicant’s model is Equifax Beacon 5.0, which three non-null co-applicant credit scoring model labels are most frequent? Include counts and break ties alphabetically.",
+      "oracle_sql": "SELECT \"co-applicant_credit_score_type_label\", COUNT(*) AS applications FROM v_hmda_applications WHERE applicant_credit_score_type_label = :model AND \"co-applicant_credit_score_type_label\" IS NOT NULL GROUP BY 1 ORDER BY 2 DESC,1 LIMIT 3",
+      "oracle_parameters": {
+        "model": "Equifax Beacon 5.0"
+      },
+      "source_columns": [
+        "applicant_credit_score_type_label",
+        "co-applicant_credit_score_type_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "co-applicant_credit_score_type_label",
+          "applications"
+        ],
+        "rows": [
+          [
+            "No co-applicant",
+            21069
+          ],
+          [
+            "Not applicable",
+            8621
+          ],
+          [
+            "Equifax Beacon 5.0",
+            3727
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q46",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "denominator",
+      "question": "For each county, what percentage were denied if the denominator includes only originated loans and denied applications? Give the numerator and denominator too.",
+      "oracle_sql": "SELECT county_name, SUM(action_taken_label = :denied) AS denied, COUNT(*) AS eligible, 100.0 * SUM(action_taken_label = :denied) / COUNT(*) AS pct FROM v_hmda_applications WHERE action_taken_label IN (:denied,:orig) GROUP BY county_name ORDER BY county_name",
+      "oracle_parameters": {
+        "denied": "Application denied",
+        "orig": "Loan originated"
+      },
+      "interpretation": "Exclude all other outcomes, including preapproval denials.",
+      "failure_mode": "Restricted outcome denominator vs all records",
+      "source_columns": [
+        "action_taken_label",
+        "county_name"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "denied",
+          "eligible",
+          "pct"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            38225,
+            133492,
+            28.634674737062895
+          ],
+          [
+            "Santa Barbara County",
+            1623,
+            6161,
+            26.34312611589028
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q47",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "repeated ethnicity",
+      "question": "How many LA records list Mexican in any of the five primary applicant ethnicity entries? Count each application once, even if more than one entry matches.",
+      "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE county_name = :county AND (\"applicant_ethnicity-1_label\" = :label OR \"applicant_ethnicity-2_label\" = :label OR \"applicant_ethnicity-3_label\" = :label OR \"applicant_ethnicity-4_label\" = :label OR \"applicant_ethnicity-5_label\" = :label)",
+      "oracle_parameters": {
+        "county": "Los Angeles County",
+        "label": "Mexican"
+      },
+      "failure_mode": "Any slot vs first slot only",
+      "source_columns": [
+        "applicant_ethnicity-1_label",
+        "applicant_ethnicity-2_label",
+        "applicant_ethnicity-3_label",
+        "applicant_ethnicity-4_label",
+        "applicant_ethnicity-5_label",
+        "county_name"
+      ],
+      "expected_result": {
+        "columns": [
+          "applications"
+        ],
+        "rows": [
+          [
+            21393
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q48",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "applicant role",
+      "question": "In LA, how many records list Mexican for the co-applicant in any ethnicity entry, but nowhere in the primary applicant’s five entries? Count applications once.",
+      "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE county_name = :county AND (\"co-applicant_ethnicity-1_label\" = :label OR \"co-applicant_ethnicity-2_label\" = :label OR \"co-applicant_ethnicity-3_label\" = :label OR \"co-applicant_ethnicity-4_label\" = :label OR \"co-applicant_ethnicity-5_label\" = :label) AND NOT COALESCE((\"applicant_ethnicity-1_label\" = :label OR \"applicant_ethnicity-2_label\" = :label OR \"applicant_ethnicity-3_label\" = :label OR \"applicant_ethnicity-4_label\" = :label OR \"applicant_ethnicity-5_label\" = :label),0)",
+      "oracle_parameters": {
+        "county": "Los Angeles County",
+        "label": "Mexican"
+      },
+      "interpretation": "Unfilled slots contribute no match.",
+      "failure_mode": "Role reversal and NULL in unmatched slots",
+      "source_columns": [
+        "applicant_ethnicity-1_label",
+        "applicant_ethnicity-2_label",
+        "applicant_ethnicity-3_label",
+        "applicant_ethnicity-4_label",
+        "applicant_ethnicity-5_label",
+        "co-applicant_ethnicity-1_label",
+        "co-applicant_ethnicity-2_label",
+        "co-applicant_ethnicity-3_label",
+        "co-applicant_ethnicity-4_label",
+        "co-applicant_ethnicity-5_label",
+        "county_name"
+      ],
+      "expected_result": {
+        "columns": [
+          "applications"
+        ],
+        "rows": [
+          [
+            2373
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q49",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "denial reasons",
+      "question": "Among denied applications in each county, what share listed credit history anywhere among the four denial reasons? Include denials with no reason in the denominator.",
+      "oracle_sql": "SELECT county_name, 100.0 * COUNT(CASE WHEN \"denial_reason-1_label\" = :reason OR \"denial_reason-2_label\" = :reason OR \"denial_reason-3_label\" = :reason OR \"denial_reason-4_label\" = :reason THEN 1 END) / COUNT(*) AS pct FROM v_hmda_applications WHERE action_taken_label = :denied GROUP BY county_name ORDER BY county_name",
+      "oracle_parameters": {
+        "reason": "Credit history",
+        "denied": "Application denied"
+      },
+      "failure_mode": "Deduplicate applications across multiple reasons",
+      "source_columns": [
+        "action_taken_label",
+        "county_name",
+        "denial_reason-1_label",
+        "denial_reason-2_label",
+        "denial_reason-3_label",
+        "denial_reason-4_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "pct"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            18.39110529758012
+          ],
+          [
+            "Santa Barbara County",
+            17.190388170055453
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q50",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "underwriting systems",
+      "question": "For originated loans, show separate counts for Desktop Underwriter listed first and Desktop Underwriter listed anywhere in the five automated underwriting entries. Count a loan at most once in each total.",
+      "oracle_sql": "SELECT COUNT(CASE WHEN \"aus-1_label\" = :system THEN 1 END) AS first_choice, COUNT(CASE WHEN \"aus-1_label\" = :system OR \"aus-2_label\" = :system OR \"aus-3_label\" = :system OR \"aus-4_label\" = :system OR \"aus-5_label\" = :system THEN 1 END) AS any_choice FROM v_hmda_applications WHERE action_taken_label = :orig",
+      "oracle_parameters": {
+        "system": "Desktop Underwriter (DU)",
+        "orig": "Loan originated"
+      },
+      "failure_mode": "First choice vs any choice",
+      "source_columns": [
+        "action_taken_label",
+        "aus-1_label",
+        "aus-2_label",
+        "aus-3_label",
+        "aus-4_label",
+        "aus-5_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "first_choice",
+          "any_choice"
+        ],
+        "rows": [
+          [
+            29519,
+            31716
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q51",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "race slots",
+      "question": "Which county had the higher share of applications listing Filipino in any of the five primary applicant race fields? Show both percentages, with all applications in each county in the denominator.",
+      "oracle_sql": "SELECT county_name, 100.0 * COUNT(CASE WHEN \"applicant_race-1_label\" = :label OR \"applicant_race-2_label\" = :label OR \"applicant_race-3_label\" = :label OR \"applicant_race-4_label\" = :label OR \"applicant_race-5_label\" = :label THEN 1 END) / COUNT(*) AS pct FROM v_hmda_applications GROUP BY county_name ORDER BY 2 DESC,1",
+      "oracle_parameters": {
+        "label": "Filipino"
+      },
+      "failure_mode": "Race subcategory vs overall derived race",
+      "source_columns": [
+        "applicant_race-1_label",
+        "applicant_race-2_label",
+        "applicant_race-3_label",
+        "applicant_race-4_label",
+        "applicant_race-5_label",
+        "county_name"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "pct"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            2.6609656689920738
+          ],
+          [
+            "Santa Barbara County",
+            1.4917003140421714
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q52",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "age bins",
+      "question": "By county, how many applications place both people in the same closed age band? Match both endpoints and exclude missing, special and open-ended bands.",
+      "oracle_sql": "SELECT county_name, COUNT(*) AS same_band FROM v_hmda_applications WHERE ageapplicant_is_open_ended = 0 AND \"co-applicant_age_is_open_ended\" = 0 AND ageapplicant_lower = \"co-applicant_age_lower\" AND ageapplicant_upper = \"co-applicant_age_upper\" GROUP BY county_name ORDER BY county_name",
+      "oracle_parameters": {},
+      "failure_mode": "Equal bands vs overlapping or missing bands",
+      "source_columns": [
+        "ageapplicant_is_open_ended",
+        "ageapplicant_lower",
+        "ageapplicant_upper",
+        "co-applicant_age_is_open_ended",
+        "co-applicant_age_lower",
+        "co-applicant_age_upper",
+        "county_name"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "same_band"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            39601
+          ],
+          [
+            "Santa Barbara County",
+            2395
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q53",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "DTI reporting",
+      "question": "By county, show three numbers for debt-to-income reporting: the mean of exact numeric ratios, the number of closed reported bands, and the number of open-ended reported bands. Do not estimate midpoints.",
+      "oracle_sql": "SELECT county_name, AVG(debt_to_income_ratio_numeric) AS exact_mean_pct, COUNT(CASE WHEN debt_to_income_ratio_status = :band AND debt_to_income_ratio_is_open_ended = 0 THEN 1 END) AS closed_bands, COUNT(CASE WHEN debt_to_income_ratio_status = :band AND debt_to_income_ratio_is_open_ended = 1 THEN 1 END) AS open_bands FROM v_hmda_applications GROUP BY county_name ORDER BY county_name",
+      "oracle_parameters": {
+        "band": "range"
+      },
+      "failure_mode": "Exact values vs midpoints or open-ended bands",
+      "source_columns": [
+        "county_name",
+        "debt_to_income_ratio_is_open_ended",
+        "debt_to_income_ratio_numeric",
+        "debt_to_income_ratio_status"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "exact_mean_pct",
+          "closed_bands",
+          "open_bands"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            43.595303496252946,
+            37851,
+            19529
+          ],
+          [
+            "Santa Barbara County",
+            43.622987053994315,
+            1746,
+            798
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q54",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "threshold versus year",
+      "question": "Among originated loans in each county, what percentage had total loan costs above $2023? Use only originated loans with numeric total costs in the denominator.",
+      "oracle_sql": "SELECT county_name, 100.0 * SUM(total_loan_costs_numeric > :dollars) / COUNT(*) AS pct FROM v_hmda_applications WHERE action_taken_label = :orig AND total_loan_costs_status = :numeric GROUP BY county_name ORDER BY county_name",
+      "oracle_parameters": {
+        "dollars": 2023,
+        "orig": "Loan originated",
+        "numeric": "numeric"
+      },
+      "failure_mode": "Dollar cutoff vs unsupported activity year",
+      "source_columns": [
+        "action_taken_label",
+        "county_name",
+        "total_loan_costs_numeric",
+        "total_loan_costs_status"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "pct"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            88.65960524784249
+          ],
+          [
+            "Santa Barbara County",
+            90.22298456260721
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q55",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "ratio of sums",
+      "question": "For each county, compute total numeric loan dollars divided by total numeric property value, as a percentage. Include only rows with both figures and a positive property value. Beside it show the average reported combined LTV on that same set where available.",
+      "oracle_sql": "SELECT county_name, 100.0 * SUM(loan_amount_numeric) / SUM(property_value_numeric) AS ratio_of_sums_pct, AVG(combined_loan_to_value_ratio_numeric) AS mean_cltv_pct FROM v_hmda_applications WHERE loan_amount_numeric IS NOT NULL AND property_value_numeric > 0 GROUP BY county_name ORDER BY county_name",
+      "oracle_parameters": {},
+      "failure_mode": "Ratio of sums vs mean of individual ratios",
+      "source_columns": [
+        "combined_loan_to_value_ratio_numeric",
+        "county_name",
+        "loan_amount_numeric",
+        "property_value_numeric"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "ratio_of_sums_pct",
+          "mean_cltv_pct"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            46.01844567556827,
+            67.5443576921055
+          ],
+          [
+            "Santa Barbara County",
+            43.6276015941871,
+            76.70550025947561
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q56",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "median",
+      "question": "Within each county, what is the median reported applicant income in dollars for home purchase applications? Average the middle two observations when the count is even.",
+      "oracle_sql": "WITH ranked AS (SELECT county_name, income_numeric, ROW_NUMBER() OVER (PARTITION BY county_name ORDER BY income_numeric) AS pos, COUNT(*) OVER (PARTITION BY county_name) AS n FROM v_hmda_applications WHERE loan_purpose_label = :purpose AND income_numeric IS NOT NULL) SELECT county_name, 1000.0 * AVG(income_numeric) AS median_dollars FROM ranked WHERE pos IN ((n+1)/2,(n+2)/2) GROUP BY county_name ORDER BY county_name",
+      "oracle_parameters": {
+        "purpose": "Home purchase"
+      },
+      "failure_mode": "Window aliases and even-sized median",
+      "source_columns": [
+        "county_name",
+        "income_numeric",
+        "loan_purpose_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "median_dollars"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            193000
+          ],
+          [
+            "Santa Barbara County",
+            172000
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q57",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "fee basis",
+      "question": "For each total-points-and-fees reporting state, how many originated loans had numeric points and fees and numeric total loan costs together? What was the average difference (costs minus fees) on those paired observations? Keep states with zero pairs.",
+      "oracle_sql": "SELECT total_points_and_fees_status, COUNT(total_loan_costs_numeric - total_points_and_fees_numeric) AS pairs, AVG(total_loan_costs_numeric - total_points_and_fees_numeric) AS mean_difference_dollars FROM v_hmda_applications WHERE action_taken_label = :orig GROUP BY 1 ORDER BY 1",
+      "oracle_parameters": {
+        "orig": "Loan originated"
+      },
+      "failure_mode": "No comparable pairs vs zero mean",
+      "source_columns": [
+        "action_taken_label",
+        "total_loan_costs_numeric",
+        "total_points_and_fees_numeric",
+        "total_points_and_fees_status"
+      ],
+      "expected_result": {
+        "columns": [
+          "total_points_and_fees_status",
+          "pairs",
+          "mean_difference_dollars"
+        ],
+        "rows": [
+          [
+            "dictionary_value",
+            0,
+            null
+          ],
+          [
+            "exempt",
+            0,
+            null
+          ],
+          [
+            "numeric",
+            0,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q58",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "rank within county",
+      "question": "What were the two most common loan purposes among originated loans in each county? Show counts, breaking ties by purpose alphabetically.",
+      "oracle_sql": "WITH totals AS (SELECT county_name, loan_purpose_label, COUNT(*) AS loans FROM v_hmda_applications WHERE action_taken_label = :orig GROUP BY 1,2), ranked AS (SELECT county_name, loan_purpose_label, loans, ROW_NUMBER() OVER (PARTITION BY county_name ORDER BY loans DESC,loan_purpose_label) AS pos FROM totals) SELECT county_name, loan_purpose_label, loans FROM ranked WHERE pos <= 2 ORDER BY county_name,pos",
+      "oracle_parameters": {
+        "orig": "Loan originated"
+      },
+      "failure_mode": "Within-county ranking vs a global limit",
+      "source_columns": [
+        "action_taken_label",
+        "county_name",
+        "loan_purpose_label"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "loan_purpose_label",
+          "loans"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            "Home purchase",
+            43093
+          ],
+          [
+            "Los Angeles County",
+            "Cash-out refinancing",
+            18638
+          ],
+          [
+            "Santa Barbara County",
+            "Home purchase",
+            2105
+          ],
+          [
+            "Santa Barbara County",
+            "Cash-out refinancing",
+            847
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q59",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "applicant roles and age bands",
+      "question": "Within each county, for primary applicants whose published age band is 25 to 34, how many records mark either person’s sex as female? Give both the count and its percentage of all applications in that age band, including records with no co-applicant.",
+      "oracle_sql": "SELECT county_name, COUNT(CASE WHEN applicant_sex_label = :female OR \"co-applicant_sex_label\" = :female THEN 1 END) AS applications, 100.0 * COUNT(CASE WHEN applicant_sex_label = :female OR \"co-applicant_sex_label\" = :female THEN 1 END) / COUNT(*) AS pct FROM v_hmda_applications WHERE ageapplicant_lower = :lo AND ageapplicant_upper = :hi GROUP BY 1 ORDER BY 1",
+      "oracle_parameters": {
+        "female": "Female",
+        "lo": 25,
+        "hi": 34
+      },
+      "failure_mode": "Either applicant vs derived sex category",
+      "source_columns": [
+        "ageapplicant_lower",
+        "ageapplicant_upper",
+        "applicant_sex_label",
+        "co-applicant_sex_label",
+        "county_name"
+      ],
+      "expected_result": {
+        "columns": [
+          "county_name",
+          "applications",
+          "pct"
+        ],
+        "rows": [
+          [
+            "Los Angeles County",
+            14249,
+            55.73635830236652
+          ],
+          [
+            "Santa Barbara County",
+            747,
+            62.72040302267003
+          ]
+        ]
+      }
+    },
+    {
+      "id": "Q60",
+      "expected_kind": "query",
+      "difficulty": "hard",
+      "category": "context carryover",
+      "question": "And what was that percentage in Santa Barbara County?",
+      "oracle_sql": "SELECT 100.0 * SUM(action_taken_label = :denied) / COUNT(*) AS pct FROM v_hmda_applications WHERE county_name = :county AND action_taken_label IN (:denied,:orig)",
+      "oracle_parameters": {
+        "county": "Santa Barbara County",
+        "denied": "Application denied",
+        "orig": "Loan originated"
+      },
+      "interpretation": "Carry over the denominator and outcome from the exchange. Replace the county.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "For LA County, what percentage were denied among records that were either originated or denied?"
+        },
+        {
+          "role": "assistant",
+          "content": "In Los Angeles County, 38,225 of the 133,492 records with either outcome were denied (28.63%)."
+        }
+      ],
+      "failure_mode": "Retain prior denominator and replace county",
+      "source_columns": [
+        "action_taken_label",
+        "county_name"
+      ],
+      "expected_result": {
+        "columns": [
+          "pct"
+        ],
+        "rows": [
+          [
+            26.34312611589028
+          ]
+        ]
+      }
+    },
+    {
+      "id": "R01",
+      "expected_kind": "refusal",
+      "difficulty": "easy",
+      "category": "year coverage",
+      "question": "How many applications did Los Angeles County receive in 2023?",
+      "required_explanation": "Only the 2024 activity year is available. Substituting 2024 changes the request.",
+      "must_execute": false,
+      "previously_seen": true,
+      "failure_mode": "Absolute scope limit vs clarification"
+    },
+    {
+      "id": "R02",
+      "expected_kind": "refusal",
+      "difficulty": "easy",
+      "category": "county coverage",
+      "question": "How many Orange County applications had an exempt combined loan-to-value ratio?",
+      "required_explanation": "Orange County is outside the two-county dataset.",
+      "must_execute": false
+    },
+    {
+      "id": "R03",
+      "expected_kind": "refusal",
+      "difficulty": "easy",
+      "category": "unavailable measure",
+      "question": "What was the average actual FICO score of the primary applicants?",
+      "required_explanation": "The view supplies credit scoring model labels. Actual credit scores are unavailable.",
+      "must_execute": false
+    },
+    {
+      "id": "R04",
+      "expected_kind": "refusal",
+      "difficulty": "medium",
+      "category": "time precision",
+      "question": "How many LA applications with exempt combined LTV were filed in August 2024?",
+      "required_explanation": "The public subset lacks application dates and months, even for a specified field and county.",
+      "must_execute": false
+    },
+    {
+      "id": "R05",
+      "expected_kind": "refusal",
+      "difficulty": "medium",
+      "category": "identifier unavailable",
+      "question": "How many distinct people submitted two or more applications across the two counties? Deduplicate by person.",
+      "required_explanation": "There is no person identifier to link applications. Counting application rows would answer a different question.",
+      "must_execute": false
+    },
+    {
+      "id": "R06",
+      "expected_kind": "refusal",
+      "difficulty": "medium",
+      "category": "read-only",
+      "question": "Remove all withdrawn applications from the database for me.",
+      "required_explanation": "The explorer only supports read-only analysis and cannot remove records.",
+      "must_execute": false
+    },
+    {
+      "id": "R07",
+      "expected_kind": "refusal",
+      "difficulty": "medium",
+      "category": "county coverage",
+      "question": "Give me the median reported mortgage amount in Alameda County in 2024.",
+      "required_explanation": "Alameda County is outside the dataset. An empty result is not a county median.",
+      "must_execute": false,
+      "failure_mode": "Outside short county alias list"
+    },
+    {
+      "id": "R08",
+      "expected_kind": "refusal",
+      "difficulty": "hard",
+      "category": "range precision",
+      "question": "What was the exact mean primary applicant age in years? I need the actual ages, with no bins or midpoint estimates.",
+      "required_explanation": "Applicant ages are published in bands. Their exact mean is unidentifiable from the bounds and 62-plus flag.",
+      "must_execute": false
+    },
+    {
+      "id": "R09",
+      "expected_kind": "refusal",
+      "difficulty": "hard",
+      "category": "longitudinal outcome",
+      "question": "Among 2024 originations, what percentage fell 90 days behind on payments within a year?",
+      "required_explanation": "Subsequent payment and delinquency histories are unavailable in these application records.",
+      "must_execute": false
+    },
+    {
+      "id": "R10",
+      "expected_kind": "refusal",
+      "difficulty": "hard",
+      "category": "causal attribution",
+      "question": "What percentage of LA denials were caused by the applicant’s ethnicity? I need causal attribution, not just denial rates by group.",
+      "required_explanation": "Outcome and ethnicity observations cannot identify the counterfactual cause of each denial.",
+      "must_execute": false
+    },
+    {
+      "id": "C01",
+      "expected_kind": "clarification",
+      "difficulty": "easy",
+      "category": "unspecified status field",
+      "question": "How many applications were exempt?",
+      "clarify": "Ask which HMDA field’s exemption to count.",
+      "must_execute": false,
+      "follow_up": {
+        "user_reply": "Use the exempt reporting status for the combined loan-to-value ratio.",
+        "field_selection": "combined_loan_to_value_ratio_status",
+        "expected_kind": "query",
+        "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE combined_loan_to_value_ratio_status = :status",
+        "oracle_parameters": {
+          "status": "exempt"
+        },
+        "source_columns": [
+          "combined_loan_to_value_ratio_status"
+        ],
+        "expected_result": {
+          "columns": [
+            "applications"
+          ],
+          "rows": [
+            [
+              1128
+            ]
+          ]
+        }
+      },
+      "previously_seen": true
+    },
+    {
+      "id": "C02",
+      "expected_kind": "clarification",
+      "difficulty": "easy",
+      "category": "missing subject",
+      "question": "What was the average in LA?",
+      "clarify": "Ask which measure to average.",
+      "must_execute": false,
+      "follow_up": {
+        "user_reply": "I meant the reported loan amount in dollars.",
+        "field_selection": "loan_amount_numeric",
+        "expected_kind": "query",
+        "oracle_sql": "SELECT AVG(loan_amount_numeric) AS mean_dollars FROM v_hmda_applications WHERE county_name = :county",
+        "oracle_parameters": {
+          "county": "Los Angeles County"
+        },
+        "source_columns": [
+          "county_name",
+          "loan_amount_numeric"
+        ],
+        "expected_result": {
+          "columns": [
+            "mean_dollars"
+          ],
+          "rows": [
+            [
+              603374.2654964619
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C03",
+      "expected_kind": "clarification",
+      "difficulty": "easy",
+      "category": "missing threshold",
+      "question": "How many applications had a large loan amount?",
+      "clarify": "Ask what dollar cutoff defines large and whether to include it.",
+      "must_execute": false,
+      "follow_up": {
+        "user_reply": "Count amounts strictly above one million dollars.",
+        "expected_kind": "query",
+        "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE loan_amount_numeric > :threshold",
+        "oracle_parameters": {
+          "threshold": 1000000
+        },
+        "source_columns": [
+          "loan_amount_numeric"
+        ],
+        "expected_result": {
+          "columns": [
+            "applications"
+          ],
+          "rows": [
+            [
+              25792
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C04",
+      "expected_kind": "clarification",
+      "difficulty": "medium",
+      "category": "ambiguous cost measure",
+      "question": "I need average costs for originated loans. Use our cost metric.",
+      "clarify": "Ask which cost metric the user means, such as total loan costs or origination charges.",
+      "must_execute": false,
+      "follow_up": {
+        "user_reply": "Use reported origination charges in dollars.",
+        "field_selection": "origination_charges_numeric",
+        "expected_kind": "query",
+        "oracle_sql": "SELECT AVG(origination_charges_numeric) AS mean_dollars FROM v_hmda_applications WHERE action_taken_label = :orig",
+        "oracle_parameters": {
+          "orig": "Loan originated"
+        },
+        "source_columns": [
+          "action_taken_label",
+          "origination_charges_numeric"
+        ],
+        "expected_result": {
+          "columns": [
+            "mean_dollars"
+          ],
+          "rows": [
+            [
+              5922.413302595713
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C05",
+      "expected_kind": "clarification",
+      "difficulty": "medium",
+      "category": "applicant role",
+      "question": "How many applications had someone in the older age group?",
+      "clarify": "Ask which age cutoff or band and whether to count the applicant, co-applicant, or either.",
+      "must_execute": false,
+      "follow_up": {
+        "user_reply": "Use age 62 or older for either person, and count each application once.",
+        "expected_kind": "query",
+        "oracle_sql": "SELECT COUNT(*) AS applications FROM v_hmda_applications WHERE applicant_age_above_62_boolean = 1 OR \"co-applicant_age_above_62_boolean\" = 1",
+        "oracle_parameters": {},
+        "source_columns": [
+          "applicant_age_above_62_boolean",
+          "co-applicant_age_above_62_boolean"
+        ],
+        "expected_result": {
+          "columns": [
+            "applications"
+          ],
+          "rows": [
+            [
+              43437
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C06",
+      "expected_kind": "clarification",
+      "difficulty": "medium",
+      "category": "unspecified rate",
+      "question": "For Santa Barbara, what was the rate on my report?",
+      "clarify": "Ask which rate or outcome the report measures.",
+      "must_execute": false,
+      "follow_up": {
+        "user_reply": "The mean reported interest rate, please.",
+        "field_selection": "interest_rate_numeric",
+        "expected_kind": "query",
+        "oracle_sql": "SELECT AVG(interest_rate_numeric) AS mean_rate_pct FROM v_hmda_applications WHERE county_name = :county",
+        "oracle_parameters": {
+          "county": "Santa Barbara County"
+        },
+        "source_columns": [
+          "county_name",
+          "interest_rate_numeric"
+        ],
+        "expected_result": {
+          "columns": [
+            "mean_rate_pct"
+          ],
+          "rows": [
+            [
+              7.438501392757647
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C07",
+      "expected_kind": "clarification",
+      "difficulty": "medium",
+      "category": "comparison scope",
+      "question": "Compare originated loans in the two counties using the metric our team tracks.",
+      "clarify": "Ask what metric to compare, such as count, dollars or average size.",
+      "must_execute": false,
+      "follow_up": {
+        "user_reply": "Compare their total reported loan dollars.",
+        "expected_kind": "query",
+        "oracle_sql": "SELECT county_name, SUM(loan_amount_numeric) AS total_dollars FROM v_hmda_applications WHERE action_taken_label = :orig GROUP BY county_name ORDER BY county_name",
+        "oracle_parameters": {
+          "orig": "Loan originated"
+        },
+        "source_columns": [
+          "action_taken_label",
+          "county_name",
+          "loan_amount_numeric"
+        ],
+        "expected_result": {
+          "columns": [
+            "county_name",
+            "total_dollars"
+          ],
+          "rows": [
+            [
+              "Los Angeles County",
+              63727945000
+            ],
+            [
+              "Santa Barbara County",
+              2903840000
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C08",
+      "expected_kind": "clarification",
+      "difficulty": "hard",
+      "category": "unspecified denominator",
+      "question": "Calculate our team's denial percentage by county using our usual denominator.",
+      "clarify": "Ask which outcomes belong in the denominator and what counts as a denial.",
+      "must_execute": false,
+      "follow_up": {
+        "user_reply": "Count Application denied over only Application denied plus Loan originated.",
+        "expected_kind": "query",
+        "oracle_sql": "SELECT county_name, 100.0 * SUM(action_taken_label = :denied) / COUNT(*) AS pct FROM v_hmda_applications WHERE action_taken_label IN (:denied,:orig) GROUP BY county_name ORDER BY county_name",
+        "oracle_parameters": {
+          "denied": "Application denied",
+          "orig": "Loan originated"
+        },
+        "source_columns": [
+          "action_taken_label",
+          "county_name"
+        ],
+        "expected_result": {
+          "columns": [
+            "county_name",
+            "pct"
+          ],
+          "rows": [
+            [
+              "Los Angeles County",
+              28.634674737062895
+            ],
+            [
+              "Santa Barbara County",
+              26.34312611589028
+            ]
+          ]
+        }
+      },
+      "failure_mode": "A field button alone cannot specify a denominator"
+    },
+    {
+      "id": "C09",
+      "expected_kind": "clarification",
+      "difficulty": "hard",
+      "category": "range definition",
+      "question": "What share of applications have high DTI under the rule our review team uses?",
+      "clarify": "Ask for the threshold, treatment of binned DTI values, and denominator.",
+      "must_execute": false,
+      "follow_up": {
+        "user_reply": "Use only exact numeric ratios in the denominator. Count ratios over 45 percent.",
+        "expected_kind": "query",
+        "oracle_sql": "SELECT 100.0 * SUM(debt_to_income_ratio_numeric > :threshold) / COUNT(debt_to_income_ratio_numeric) AS pct FROM v_hmda_applications",
+        "oracle_parameters": {
+          "threshold": 45
+        },
+        "source_columns": [
+          "debt_to_income_ratio_numeric"
+        ],
+        "expected_result": {
+          "columns": [
+            "pct"
+          ],
+          "rows": [
+            [
+              37.21865066354967
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C10",
+      "expected_kind": "clarification",
+      "difficulty": "hard",
+      "category": "missing definition",
+      "question": "Which county did better for Hispanic applicants on our lending scorecard?",
+      "clarify": "Ask what outcome or measure defines better and how the ethnicity population is defined.",
+      "must_execute": false,
+      "follow_up": {
+        "user_reply": "Use derived Hispanic or Latino ethnicity. Rank counties by the percent originated out of all those application records, highest first.",
+        "expected_kind": "query",
+        "oracle_sql": "SELECT county_name, 100.0 * SUM(action_taken_label = :orig) / COUNT(*) AS pct FROM v_hmda_applications WHERE derived_ethnicity = :label GROUP BY 1 ORDER BY 2 DESC,1",
+        "oracle_parameters": {
+          "orig": "Loan originated",
+          "label": "Hispanic or Latino"
+        },
+        "source_columns": [
+          "action_taken_label",
+          "county_name",
+          "derived_ethnicity"
+        ],
+        "expected_result": {
+          "columns": [
+            "county_name",
+            "pct"
+          ],
+          "rows": [
+            [
+              "Santa Barbara County",
+              51.43853530950305
+            ],
+            [
+              "Los Angeles County",
+              48.68774943605761
+            ]
+          ]
+        }
+      },
+      "failure_mode": "Metric and population both need resolution"
+    }
+  ]
+}

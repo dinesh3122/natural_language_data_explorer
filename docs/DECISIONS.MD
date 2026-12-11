@@ -733,6 +733,10 @@ See the [schema catalog](../src/hmda_explorer/schema.py),
 [embedding cache](../data/hmda_column_embeddings.csv), and
 [cache tests](../tests/test_embeddings.py).
 
+## D-039 — Score unanswerable questions and resolvable ambiguity separately
+
+Accepted 2026-12-10. The frozen benchmark expects a refusal when the original request exceeds dataset coverage or allowed operations. It expects a targeted clarification when the user can supply a missing interpretation. Count first-turn routing and second-turn completion separately so that a blanket clarification strategy cannot pass the negative cases. Freeze numerical reference answers against the source snapshot and measure coverage using the columns read by the 60 positive references. See the [benchmark scoring guide](../evals/README.md).
+
 ## Recording future decisions
 
 Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.
