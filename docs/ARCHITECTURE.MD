@@ -1,6 +1,6 @@
 # Application architecture
 
-Status: `Phase 6 complete — end-to-end hardening verified`
+Status: `Phase 7 complete — headless baseline recorded`
 
 The data foundation, provider-neutral query-plan contract, consolidated
 provider client for OpenAI `gpt-6.1-sol` and Ollama fallback, explicit
@@ -9,7 +9,7 @@ SQLGlot guardrails, and the read-only SQLite executor are implemented. Query
 orchestration, verified-result formatting, provider-grounded answer synthesis,
 the API, and Streamlit UI are implemented. The Phase 7 benchmark includes a
 read-only reference-query verifier and offline checks of preflight and retrieval.
-End-to-end model scoring remains planned. The
+The live harness exercises the query service and records SQL, formatter output and final prose for independent scoring. The
 Streamlit UI is implemented as a thin HTTP client over the FastAPI boundary.
 
 ## Design principles
@@ -280,6 +280,6 @@ Streamlit UI, deterministic preflight, bounded lexical schema retrieval,
   prompt-budget enforcement, CLI wrappers, data-backed smoke regression, safe
   provider-error redaction, and focused tests. The live smoke test confirms
   structured output while the static-plan data smoke suite verifies the full
-  query path against the real database. Phase 7 has frozen its benchmark and awaits a model baseline.
+  query path against the real database. Phase 7 runs the same service factory as FastAPI headlessly against frozen cases. Request-local observers record retrieval, generated plans, execution, the exact formatted input to answer synthesis, and the delivered answer. The evaluator compares results after each turn. Qualitative review uses the saved outputs and requires no further provider requests. See the [live baseline](../evals/results/v1-baseline/report.md).
   Update this section whenever one of those boundaries changes.
 

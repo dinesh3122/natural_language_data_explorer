@@ -1,8 +1,8 @@
 # Implementation roadmap
 
-Status: `Phase 6 complete — end-to-end hardening verified`
+Status: `Phase 7 complete — first live baseline scored`
 
-Current phase: `Phase 7 — Evaluation dataset and baseline`
+Next phase: `Phase 8 — Model comparison`
 
 Phase 1, the SQLite data and semantic-schema foundation, is complete. The
 provider-neutral contract and consolidated client for OpenAI `gpt-6.1-sol`
@@ -10,7 +10,7 @@ plus Ollama fallback are complete and tested. SQLGlot guardrails and the
 read-only SQLite executor are now implemented and tested.
 The synchronous query service, deterministic answer formatter, and FastAPI
 router are now implemented and tested. The Streamlit UI calls the API.
-Phase 7 has a frozen evaluation set and reference answers. The model harness and baseline report are pending.
+Phase 7 has a frozen evaluation set, verified reference answers, a headless harness and a [scored baseline](../evals/results/v1-baseline/report.md).
 
 The roadmap is ordered by dependency. A phase is complete only when its exit criteria are met and the relevant docs are updated. The first application is implemented before evaluation expansion and model optimization, as requested.
 
@@ -189,7 +189,7 @@ and living docs describe the current release. Phase 7 is now the next phase.
 
 ## Phase 7 — Evaluation dataset and baseline
 
-Status: `In progress — benchmark v1 frozen; model baseline pending`
+Status: `Complete — one live pass over 80 questions and ten follow-ups`
 
 - Completed: [80 evaluation questions](../evals/hmda_v1.json), including 60 answerable queries, 10 refusals, 10 clarifications and scripted follow-ups. Positive cases exercise 106 of 128 queryable columns. [Verification and scoring](../evals/README.md) documents deterministic failures.
 - Use the tracked `data/application_schema.csv` export as the starting field
@@ -202,7 +202,7 @@ Status: `In progress — benchmark v1 frozen; model baseline pending`
 - Build a headless harness that records model/configuration, generated SQL, guardrail decision, execution outcome, answer, latency, and correctness.
 - Establish a baseline and publish failures, not only aggregate scores.
 
-Exit criteria: the same frozen cases can be run repeatedly and produce a versioned baseline report without requiring the UI.
+Exit criteria met. The harness runs from the command line and writes a report for each pass. The first baseline scored 61/80 correct first responses and 5/10 correct follow-up answers. The report identifies each failed case and traces seven incomplete answers to a three-row formatter preview.
 
 ## Phase 8 — Model comparison
 

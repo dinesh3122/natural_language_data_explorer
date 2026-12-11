@@ -737,6 +737,10 @@ See the [schema catalog](../src/hmda_explorer/schema.py),
 
 Accepted 2026-12-10. The frozen benchmark expects a refusal when the original request exceeds dataset coverage or allowed operations. It expects a targeted clarification when the user can supply a missing interpretation. Count first-turn routing and second-turn completion separately so that a blanket clarification strategy cannot pass the negative cases. Freeze numerical reference answers against the source snapshot and measure coverage using the columns read by the 60 positive references. See the [benchmark scoring guide](../evals/README.md).
 
+## D-040 — Score executed results and answer synthesis separately
+
+Accepted 2026-12-10. Run each root question once through the production service with its normal provider retries. Preserve the actual first reply for clarification follow-ups. Record the exact formatter text, model assumptions, returned table and delivered prose. Grade the SQL interpretation, formatter coverage and groundedness of the rewrite separately. A model can correctly summarize the three rows it received while the user asked for every group. The full table earns separate credit in that case. Review supporting counts, rounding and alternative presentations against the frozen references. The reviewed artifacts stay outside the planner. See the [scoring guide](../evals/README.md) and [first report](../evals/results/v1-baseline/report.md).
+
 ## Recording future decisions
 
 Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.

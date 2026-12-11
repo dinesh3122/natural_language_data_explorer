@@ -38,4 +38,28 @@ With the lexical fallback and its default prompt budget, seven of the 60 positiv
 
 The button follow-up exposes a second failure mode in C04. Even when the user selects the intended origination-charges field, the rebuilt prompt schema omits `action_taken_label`, which the original “originated loans” filter needs. Score whether the follow-up retains that filter as well as whether it uses the selected measure.
 
-These checks isolate deterministic behavior. End-to-end baseline scoring with the configured model and hybrid retrieval is the remaining Phase 7 milestone. Record model/configuration, retrieval mode and corpus version with each run.
+The [first end-to-end baseline](results/v1-baseline/report.md) records the corresponding live results.
+
+## Run a live baseline
+
+From the repository root, bootstrap the database and configure the provider and embedding credentials as described in the [project README](../README.md). The following command checks readiness and the source fingerprint, runs each frozen question once using normal production retry settings, and writes a report. Use a new output directory for each run. On macOS installations where Python lacks a default trust bundle, set `SSL_CERT_FILE=/etc/ssl/cert.pem` for the command.
+
+```sh
+python3 evals/baseline.py --output evals/results/my-run
+```
+
+The default uses three concurrent sessions. Change `--workers` to control concurrency. Each completed case is immediately saved in `cases.jsonl`. An interrupted run retains completed cases and cannot produce a full report. Model generation and embedding requests are billable according to your provider terms. A button follow-up reuses the original question and prior history, exactly as in Streamlit. A free-text reply includes the displayed clarification in the conversation. The evaluator sends a second turn only after an actual clarification on a scripted case.
+
+## Review the results offline
+
+The runner produces a routing matrix and a strict numerical comparison. The numerical check accepts different aliases, column order and equivalent row sets. Some valid answers include extra supporting counts or express a share as a fraction. The strict projection metric flags these for review. Use the original question and frozen SQL to judge SQL semantics, including the requested population, units, grouping and ordering. Empty, zero and undefined results have distinct meanings.
+
+For each executed query compare the rows to the formatter text and compare the LLM answer to the question, formatter text and assumptions. Mark formatter coverage complete when the requested values in the returned table reach the writer with sufficient precision. Mark a rewrite faithful when the evidence supports its material claims, even if the input contains only a preview. Mark the final answer correct only if it answers the original question completely with grounded facts and appropriate precision. Grade a refusal or clarification by its specific explanation and actual execution outcome. Give fallback prose its own final-answer score and omit LLM-faithfulness scoring for that turn.
+
+Record the verdicts in a `review.json` alongside the trace, using the [baseline review](results/v1-baseline/review.json) as the format. The review identifies each root by ID and each follow-up by ID plus `-follow`. Bind the review to the SHA-256 of that run's journal. Rebuild the report offline with the following command.
+
+```sh
+python3 evals/report.py evals/results/my-run
+```
+
+The published qualitative judgments are a single Codex review, with no independent second rater. A fresh run reports unreviewed prose as pending. The model's confidence refers to query planning. It does not estimate the fidelity of the later prose rewrite.

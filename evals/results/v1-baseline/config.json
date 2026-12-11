@@ -1,0 +1,29 @@
+{
+  "started_utc": "2026-12-11T01:10:17.076002+00:00",
+  "workers": 3,
+  "application_revision": "1430d9363d3f9e32085d99baff26f7eab9d78a91",
+  "benchmark_version": "hmda-eval-v1",
+  "benchmark_sha256": "ac9b56138c76eef88978f2538ee5745c8f0f8594198fd7825dce90e341a91eea",
+  "manifest_sha256": "6afaf55d4da9bbcfc04d37554acbcbeff86a937c11f4dc5a650c224d717f82f5",
+  "database_metadata": {
+    "source_file_sha256": "13a8440eea7b275b08810d81453ebe47309937e707ab1eae0679dafd6b4f2cf8",
+    "transform_version": "1.0.0"
+  },
+  "provider_settings": {
+    "provider": "openai",
+    "model": "gpt-6.1-sol",
+    "reasoning_effort": "medium",
+    "temperature": 0.0,
+    "timeout_seconds": 60.0,
+    "max_retries": 3,
+    "repair_attempts": 0,
+    "context_tokens": 16384,
+    "max_output_tokens": 1024,
+    "max_prompt_chars": 48000
+  },
+  "embedding_model": "embed-v5.0-pro",
+  "top_k": 20,
+  "rrf_k": 60,
+  "max_schema_chars": 12000,
+  "confidence_threshold_exclusive": 0.7
+}
