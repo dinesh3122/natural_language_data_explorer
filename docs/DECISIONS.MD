@@ -606,8 +606,8 @@ Evidence: `src/hmda_explorer/query/preflight.py`,
 Status: `Accepted` · Date: 2026-12-10
 
 Extend the structured query-plan contract with a provider-reported confidence
-between 0 and 1. A generated `kind="query"` plan must report confidence at or
-above `0.70` to reach SQL validation and execution. A lower-confidence plan is
+between 0 and 1. A generated `kind="query"` plan must report confidence above
+`0.70` to reach SQL validation and execution. A plan at or below the threshold is
 discarded as non-executable and returned as a clarification instead.
 
 When a low-confidence plan or ordinary provider clarification has retrieved

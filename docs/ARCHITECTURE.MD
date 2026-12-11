@@ -113,7 +113,7 @@ This is preferable to one generic schema query because it makes the important di
    non-authoritative; the current question takes priority.
    Prompt size and provider context/output budgets are bounded before generation.
 6. The provider returns a structured query plan, a clarification request, or a
-   safe refusal. Query plans include a confidence from 0 to 1. Plans below
+   safe refusal. Query plans include a confidence from 0 to 1. Plans at or below
    0.70 confidence become non-executable clarifications, and the top retrieved
    field choices are returned to the UI as buttons. The provider never executes
    SQL.

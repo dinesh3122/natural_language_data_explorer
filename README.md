@@ -174,7 +174,7 @@ dataset contains annual 2024 records but no application month field. Status
 terms, range questions, and close retrieval candidates are passed to the model
 with the relevant schema descriptions instead of being blocked by deterministic
 clarifications. The provider must report its interpretation confidence; query
-plans below 70% confidence become clarifications and the UI presents the top
+plans at or below 70% confidence become clarifications and the UI presents the top
 retrieved field choices as buttons. Explicit schema-field selection remains
 available as an override.
 
@@ -197,7 +197,7 @@ attempt by default, with exponential backoff. The retry loop is inline in the
 provider client and can be configured through `.env`; malformed model output
 fails immediately and health checks remain single-pass.
 
-The current test suite contains 197 tests, including individual-field BM25 and
+The current test suite contains 198 tests, including individual-field BM25 and
 semantic ranking, permanent-cache behavior, ambiguity handling, prompt budget
 enforcement, provider-grounded answer synthesis with deterministic fallback,
 safe API diagnostics, and strict rejection of out-of-scope years or counties.

@@ -198,11 +198,11 @@ class QueryService:
         if (
             field_selection is None
             and plan.confidence is not None
-            and plan.confidence < MIN_QUERY_CONFIDENCE
+            and plan.confidence <= MIN_QUERY_CONFIDENCE
         ):
             options = self._retrieval_options(retrieval)
             clarification = (
-                "I am not at least 70% confident about the HMDA field or "
+                "I am not more than 70% confident about the HMDA field or "
                 "interpretation for this question."
             )
             if options:

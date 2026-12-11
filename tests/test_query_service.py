@@ -333,12 +333,15 @@ def test_query_service_uses_structured_field_selection_to_resume_query(tmp_path)
     )
 
 
-def test_query_service_returns_field_choices_below_confidence_threshold(tmp_path):
+@pytest.mark.parametrize("confidence", [0.69, 0.70])
+def test_query_service_returns_field_choices_at_or_below_confidence_threshold(
+    tmp_path, confidence
+):
     provider = StubProvider(
         QueryPlan(
             kind="query",
             sql="SELECT COUNT(*) FROM v_hmda_applications LIMIT 10",
-            confidence=0.69,
+            confidence=confidence,
         )
     )
 
