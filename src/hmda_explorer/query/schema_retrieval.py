@@ -54,16 +54,15 @@ STOP_WORDS = frozenset(
 AMBIGUITY_TERMS = frozenset(
     {"age", "income", "ltv", "ratio", "rate", "value", "loan-to-value"}
 )
-STATUS_TERMS = frozenset(
-    {
-        "exempt",
-        "exemptions",
-        "missing",
-        "unavailable",
-        "not applicable",
-        "not provided",
-    }
-)
+COLUMN_SEARCH_ALIASES = {
+    "action_taken_label": ("application outcome", "application decision"),
+    "applicant_age_above_62_boolean": ("applicant age 62 or older",),
+    "co-applicant_age_above_62_boolean": ("co-applicant age 62 or older",),
+    "derived_ethnicity": ("overall applicant ethnicity", "combined borrower ethnicity"),
+    "derived_race": ("overall applicant race", "combined borrower race"),
+    "derived_sex": ("overall applicant sex", "combined borrower sex"),
+    "loan_amount_numeric": ("loan value", "mortgage amount", "principal"),
+}
 
 
 class SchemaRetrievalError(RuntimeError):
@@ -130,42 +129,34 @@ def _base_field_name(name: str) -> str:
 def build_field_search_text(
     field: Mapping[str, Any],
     *,
+    source_definition: str = "",
     observed_labels: Sequence[str] = (),
 ) -> str:
     """Build the BM25/embedding document for one queryable column."""
     name = str(field["name"])
     base_name = _base_field_name(name)
-    aliases = (*FIELD_ALIASES.get(name, ()), *FIELD_ALIASES.get(base_name, ()))
-    if base_name == "loan_amount":
-        aliases = (*aliases, "loan value", "mortgage amount", "principal")
+    aliases = (*FIELD_ALIASES.get(base_name, ()), *COLUMN_SEARCH_ALIASES.get(name, ()))
 
-    dictionary_labels = [
-        str(value["label"])
-        for value in field.get("published_values", ())
-        if isinstance(value, Mapping)
-        and isinstance(value.get("label"), str)
-        and value["label"].strip()
-    ]
-    role = str(field.get("role", ""))
-    companion_terms: tuple[str, ...] = ()
-    if role == "status_companion":
-        companion_terms = tuple(STATUS_TERMS)
-    elif role == "numeric_companion":
-        companion_terms = ("numeric", "number", "amount", "ratio")
-    elif role == "range_companion":
-        companion_terms = ("range", "lower", "upper", "interval")
-
-    parts = (
-        name.replace("_", " "),
-        base_name.replace("_", " "),
-        *aliases,
+    labels = list(observed_labels[:3])
+    if field.get("query_value_type") == "label" or field.get("semantic_type") in {
+        "categorical",
+        "coded_categorical",
+    }:
+        labels.extend(
+            str(value["label"])
+            for value in field.get("published_values", ())
+            if isinstance(value, Mapping) and isinstance(value.get("label"), str)
+        )
+    parts = [
         str(field.get("description", "")),
-        str(field.get("semantic_type", "")),
-        role,
-        *dictionary_labels,
-        *observed_labels[:3],
-        *companion_terms,
-    )
+        f"Column {name}.",
+    ]
+    if aliases:
+        parts.append(f"Also called {', '.join(_dedupe(aliases))}.")
+    if source_definition:
+        parts.append(f"{source_definition.rstrip('.')}.")
+    if values := _dedupe(labels):
+        parts.append(f"Category values include {', '.join(values)}.")
     return " ".join(_dedupe(parts))
 
 
@@ -185,15 +176,15 @@ def build_field_search_texts(
     texts: dict[str, str] = {}
     for field in catalog.prompt_schema():
         name = str(field["name"])
+        role = field.get("role")
+        base_name = _base_field_name(name)
         field_observed_labels = observed_labels.get(name, ())
-        if field.get("role") == "label_companion":
-            field_observed_labels = observed_labels.get(
-                _base_field_name(name),
-                field_observed_labels,
-            )
-        text = build_field_search_text(
-            field,
-            observed_labels=field_observed_labels,
+        if role == "label_companion":
+            field_observed_labels = observed_labels.get(base_name, field_observed_labels)
+        source_definition = (
+            catalog.field(base_name).description
+            if role in {"label_companion", "numeric_companion"}
+            else ""
         )
         if not str(field.get("description", "")).strip():
             raise SchemaRetrievalError(f"Field is missing a description: {name}")
@@ -205,7 +196,11 @@ def build_field_search_texts(
             raise SchemaRetrievalError(
                 f"Categorical field is missing labels: {name}"
             )
-        texts[name] = text
+        texts[name] = build_field_search_text(
+            field,
+            source_definition=source_definition,
+            observed_labels=field_observed_labels,
+        )
     return texts
 
 

@@ -63,20 +63,24 @@ with SQLite FTS5/BM25 and Cohere `embed-v5.0-pro`, fusing the rankings with
 reciprocal rank fusion (`k=60`) and sending the top 20 fields to the provider.
 The permanent document vectors are committed in
 `data/hmda_column_embeddings.csv`; runtime requests make only one query-vector
-call to Cohere. If that call is unavailable, retrieval falls back to BM25. The
-full schema remains authoritative for SQL validation even when the model
-receives only a compact retrieved context.
+call to Cohere. If that call is unavailable, retrieval falls back to BM25.
+The SQLite application view still exposes the full catalog when the model
+receives compact schema context.
 
-The cache is generated once with `CO_API_KEY` in `.env`:
+Refresh the cache after a change to retrieval descriptions or the application
+schema using `CO_API_KEY` in `.env`:
 
 ```bash
 python3 scripts/generate_hmda_embeddings.py
 ```
 
-The script reads the tracked CSV and dictionary JSON, verifies descriptions and
-categorical labels, builds one searchable text per application field from its
-description, dictionary labels, and up to three observed labels, and writes an
-atomic CSV cache. Do not regenerate it during normal query handling.
+The script reads the tracked CSV and dictionary JSON and writes one searchable
+description and vector per application column. Numeric descriptions explain
+units and arithmetic. Status descriptions explain reporting states such as
+`missing`, `exempt`, and `dictionary_value`. Categorical descriptions include
+published labels and up to three observed labels. Range endpoints, open-ended
+flags, and yes/no flags each have their own descriptions. The same column
+descriptions appear in the schema supplied to the SQL-generation model.
 
 The provider prompt is bounded with `HMDA_PROVIDER_MAX_PROMPT_CHARS`, while
 providers receive `HMDA_PROVIDER_CONTEXT_TOKENS` and
@@ -91,6 +95,9 @@ From `take_home/`, run:
 ```bash
 python3 scripts/bootstrap_hmda_db.py
 ```
+
+Rerun bootstrap for databases built before the column-description refresh so
+the SQLite view matches the current catalog and embedding cache.
 
 The dictionary JSON is tracked. Run `python3 scripts/generate_hmda_dictionary.py`
 only when intentionally refreshing it from a locally supplied HMDA PDF; that
@@ -108,10 +115,11 @@ This creates the ignored local file `data/hmda_2024.sqlite3` with:
 - `hmda_raw`: exact source headers and values stored as text.
 - `hmda_normalized`: official HMDA names, typed companions, statuses, bounds,
   labels, and `county_name`.
-- `v_hmda_applications`: one curated application-facing view with raw-source
-  columns and import internals excluded. Raw categorical code columns are
-  retained in the normalized table but the view exposes their `_label`
-  companions instead.
+- `v_hmda_applications`: one curated application-facing view containing
+  derived semantic fields and typed companions (`*_numeric`, `*_status`,
+  ranges, booleans, and labels). Raw source values remain in the raw and
+  normalized tables for lineage and validation but are not exposed to
+  generated SQL.
 - `src/hmda_explorer/schema.py`: loads the JSON dictionary as the application
   schema contract and validates the SQLite view before it is queried.
 - `src/hmda_explorer/providers/contract.py`: stable request, result, error,

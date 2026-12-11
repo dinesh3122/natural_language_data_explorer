@@ -24,6 +24,31 @@ INTERNAL_NORMALIZED_COLUMNS = {
     "_transform_version",
 }
 
+COLUMN_UNITS = {
+    "ageapplicant": "years",
+    "co-applicant_age": "years",
+    "combined_loan_to_value_ratio": "percent",
+    "debt_to_income_ratio": "percent",
+    "discount_points": "dollars",
+    "ffiec_msa_md_median_family_income": "dollars",
+    "income": "thousands of dollars",
+    "interest_rate": "percent",
+    "intro_rate_period": "months",
+    "lender_credits": "dollars",
+    "loan_amount": "dollars",
+    "loan_term": "months",
+    "multifamily_affordable_units": "percent of total units",
+    "origination_charges": "dollars",
+    "prepayment_penalty_term": "months",
+    "property_value": "dollars",
+    "rate_spread": "percentage points",
+    "total_loan_costs": "dollars",
+    "total_points_and_fees": "dollars",
+    "tract_median_age_of_housing_units": "years",
+    "tract_minority_population_percent": "percent",
+    "tract_to_msa_income_percentage": "percent",
+}
+
 
 class SchemaError(ValueError):
     """Raised when the manifest or SQLite schema violates the contract."""
@@ -110,13 +135,23 @@ def expected_normalized_columns(manifest: Mapping[str, Any]) -> list[tuple[str, 
 
 
 def application_view_columns(manifest: Mapping[str, Any]) -> tuple[str, ...]:
-    """Return the safe model-facing columns for the curated application view."""
-    hidden_coded_fields = set(manifest["companion_scope"]["code_label_fields"])
+    """Return derived and typed columns for the model-facing application view.
+
+    Raw source values remain in ``hmda_raw`` and ``hmda_normalized`` for
+    lineage and transformation, but are not exposed to generated SQL. Derived
+    semantic fields and dataset-scope fields are safe exceptions because they
+    are already application-facing representations.
+    """
+    source_fields = {field["normalized_name"] for field in manifest["fields"]}
     return tuple(
         name
         for name, _ in expected_normalized_columns(manifest)
         if name not in INTERNAL_NORMALIZED_COLUMNS
-        and name not in hidden_coded_fields
+        and (
+            name not in source_fields
+            or name == "activity_year"
+            or name.startswith("derived_")
+        )
     )
 
 
@@ -210,6 +245,12 @@ class SchemaCatalog:
 
     def prompt_schema(self) -> list[dict[str, Any]]:
         """Return metadata for every curated column in the application view."""
+        subjects = {
+            field.normalized_name: field.normalized_name.replace("_", " ")
+            for field in self.fields
+        }
+        if "ageapplicant" in subjects:
+            subjects["ageapplicant"] = "applicant age"
         metadata: dict[str, dict[str, Any]] = {
             field.normalized_name: {
                 "name": field.normalized_name,
@@ -231,32 +272,93 @@ class SchemaCatalog:
                 metadata[field.normalized_name]["query_guidance"] = (
                     "Values are human-readable HMDA labels; compare with a named parameter."
                 )
+            if field.normalized_name == "derived_ethnicity":
+                metadata[field.normalized_name]["description"] = (
+                    "Single aggregated ethnicity categorization. Overall applicant or "
+                    "borrower ethnicity for each mortgage application, including whether "
+                    "applicants were recorded as Hispanic or Latino."
+                )
+            elif field.normalized_name in {"derived_race", "derived_sex"}:
+                category = field.normalized_name.removeprefix("derived_")
+                metadata[field.normalized_name]["description"] = (
+                    f"{field.description.rstrip('.')}. "
+                    f"Use for overall applicant or borrower {category} across applications."
+                )
         for field in self.scope["numeric_value_fields"]:
+            units = COLUMN_UNITS.get(field)
+            subject = "applicant income" if field == "income" else subjects[field]
+            measure = f"{subject} in {units}" if units else subject
+            use = f"Use for the average, median, or numeric comparisons of {subject}."
+            if field in self.scope["range_fields"]:
+                use += " Published bins use the separate range bounds."
             metadata[f"{field}_numeric"] = {
                 "name": f"{field}_numeric",
-                "description": f"Nullable numeric interpretation of {field}; use only with its status semantics.",
+                "description": f"Reported numeric {measure}. {use}",
                 "semantic_type": "numeric_companion",
                 "role": "numeric_companion",
             }
-        for field in set(self.scope["value_status_fields"]) | set(
-            self.scope["identifier_status_fields"]
-        ):
+        for field in self.scope["value_status_fields"]:
+            subject = subjects[field]
+            description = (
+                f"Find loans or applications with missing, exempt, or unavailable {subject}. "
+                "This reporting status records missing for a blank, exempt for an exemption, "
+                "and dictionary_value for special codes such as NA."
+            )
+            if self.field(field).semantic_type == "age_bin_or_sentinel":
+                description = (
+                    f"Reporting status for {subject}. Use to count missing (blank) and "
+                    "dictionary_value (published age sentinel) records."
+                )
+                guidance = "range indicates a published age band."
+            elif field in self.scope["range_fields"]:
+                guidance = "numeric indicates a parsed number. range indicates a parsed bin."
+            else:
+                guidance = "numeric indicates a parsed number."
             metadata[f"{field}_status"] = {
                 "name": f"{field}_status",
-                "description": f"Field-specific parsing/status result for {field}; consult the HMDA dictionary.",
+                "description": description,
+                "semantic_type": "status_companion",
+                "role": "status_companion",
+                "query_guidance": guidance,
+            }
+        for field in self.scope["identifier_status_fields"]:
+            metadata[f"{field}_status"] = {
+                "name": f"{field}_status",
+                "description": (
+                    f"Identifier reporting status for {subjects[field]}. "
+                    "missing means blank, dictionary_value means a published special value, "
+                    "and valid means a supplied identifier."
+                ),
                 "semantic_type": "status_companion",
                 "role": "status_companion",
             }
         for field in self.scope["range_fields"]:
+            subject = subjects[field]
+            units = COLUMN_UNITS.get(field)
+            published_range = f"published {subject} range"
+            if units:
+                published_range += f", in {units}"
             for suffix, description in (
-                ("lower", "Lower bound of the published value or range."),
-                ("upper", "Upper bound of the published value or range."),
-                ("is_open_ended", "Whether the published range is open-ended."),
+                (
+                    "lower",
+                    f"Lower endpoint of the {published_range}. "
+                    "Use for the minimum boundary or start of the reported band.",
+                ),
+                (
+                    "upper",
+                    f"Upper endpoint of the {published_range}. "
+                    "Use for the maximum boundary or end of the reported band.",
+                ),
+                (
+                    "is_open_ended",
+                    f"Open-ended {subject} bin flag. "
+                    "1 means the bin has no bound on one side. 0 means a bounded bin or exact value.",
+                ),
             ):
                 name = f"{field}_{suffix}"
                 metadata[name] = {
                     "name": name,
-                    "description": f"{description} Source field: {field}.",
+                    "description": description,
                     "semantic_type": "range_companion",
                     "role": "range_companion",
                 }
@@ -265,7 +367,10 @@ class SchemaCatalog:
             source_field = self.field(field)
             metadata[name] = {
                 "name": name,
-                "description": f"HMDA dictionary label decoded from {field}.",
+                "description": (
+                    f"Decoded categorical label for {subjects[field]}. "
+                    "Use the published text values for filtering and grouping."
+                ),
                 "semantic_type": "label_companion",
                 "role": "label_companion",
                 "published_value_mode": source_field.published_value_mode,
@@ -276,29 +381,37 @@ class SchemaCatalog:
                 ),
             }
         for field in self.scope["boolean_status_fields"]:
+            source = self.field(field)
             name = f"{field}_boolean"
             metadata[name] = {
                 "name": name,
-                "description": f"Nullable boolean interpretation of {field}.",
+                "description": (
+                    f"Yes/no flag. {source.description.rstrip('.')}. "
+                    "Use 1 for a reported yes and 0 for a reported no."
+                ),
                 "semantic_type": "boolean_companion",
                 "role": "boolean_companion",
             }
             status_name = f"{field}_status"
             metadata[status_name] = {
                 "name": status_name,
-                "description": f"Parsing/status result for boolean field {field}.",
+                "description": (
+                    f"Reporting status for {subjects[field]}. "
+                    "Use to count missing (blank) or dictionary_value (such as NA) responses. "
+                    "Reported answers have status yes or no."
+                ),
                 "semantic_type": "status_companion",
                 "role": "status_companion",
             }
         metadata["row_id"] = {
             "name": "row_id",
-            "description": "Stable source-row identifier for the dataset.",
+            "description": "Stable identifier for an individual application row.",
             "semantic_type": "identifier",
             "role": "identifier",
         }
         metadata["county_name"] = {
             "name": "county_name",
-            "description": "Dataset-scoped county label derived from county_code.",
+            "description": "County name from the county FIPS lookup. Use for geographic filters and grouping.",
             "semantic_type": "categorical",
             "role": "derived_lookup",
             "query_value_type": "label",

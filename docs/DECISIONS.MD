@@ -515,6 +515,24 @@ rejected rather than silently broadening the dataset.
 Evidence: `src/hmda_explorer/query/guardrails.py`,
 `tests/test_guardrails.py`, and the data-backed smoke suite.
 
+## D-034 — Hide raw source fields from the application query surface
+
+Status: `Accepted` · Date: 2026-12-10
+
+Keep raw source values in `hmda_raw` and `hmda_normalized` for lineage,
+validation, and transformation, but expose only derived semantic fields and
+typed companions through `v_hmda_applications` and the exported application
+schema. This includes numeric, status, range, boolean, label, dataset-scope,
+and lookup fields. A raw field such as `interest_rate` is therefore not
+model-queryable; numeric comparisons use `interest_rate_numeric` and parsing
+or missingness questions use `interest_rate_status`.
+
+This prevents mixed-type source values and sentinel strings from competing
+with their typed companions during retrieval or SQL generation.
+
+Evidence: `src/hmda_explorer/schema.py`, `src/hmda_explorer/data/bootstrap.py`,
+`data/application_schema.csv`, and the schema/bootstrap tests.
+
 ## D-029 — Use provider-grounded answer synthesis after execution
 
 Status: `Accepted` · Date: 2026-12-10
@@ -592,6 +610,33 @@ codes as warnings rather than silently treating them as known labels.
 Evidence: `scripts/smoke_test_hmda.py`, `scripts/validate_hmda_db.py`,
 `src/hmda_explorer/api/router.py`, `tests/test_api_router.py`, and the Phase 6
 validation and smoke runs.
+
+## D-036 — Describe each application column by its SQL use
+
+Status: `Accepted` · Date: 2026-12-10
+
+Start each retrieval document with the column description from the application
+catalog. Describe reporting states, numeric measures and units, decoded text
+categories, lower and upper endpoints, open-ended ranges, and yes/no flags
+according to what users can query. Include HMDA source definitions for numeric
+and decoded-label companions and example values for categorical fields. The
+provider prompt uses the same catalog description.
+
+Sharing a base-field description across companions emphasizes the subject at
+the expense of the column's intended use. A role-specific description keeps
+one document per column and gives lexical retrieval, semantic retrieval, and
+SQL generation the same account of the stored values. A description change
+requires regenerating the committed Cohere vectors so the text and vectors
+describe the same columns.
+
+Apply D-034 using the manifest's source field names. This keeps the raw
+categorical codes `lien_status` and `hoepa_status` out of retrieval and the
+application view even though their names end in `_status`.
+
+See the [schema catalog](../src/hmda_explorer/schema.py),
+[retrieval implementation](../src/hmda_explorer/query/schema_retrieval.py),
+[embedding cache](../data/hmda_column_embeddings.csv), and
+[cache tests](../tests/test_embeddings.py).
 
 ## Recording future decisions
 

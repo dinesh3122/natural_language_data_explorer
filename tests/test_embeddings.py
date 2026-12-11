@@ -1,10 +1,12 @@
 import csv
+from hashlib import sha256
 
 from hmda_explorer.data.embeddings import (
     observed_labels_from_csv,
     write_embedding_cache,
 )
 from hmda_explorer.query.schema_retrieval import (
+    DEFAULT_COLUMN_EMBEDDINGS,
     DEFAULT_EMBEDDING_MODEL,
     build_field_search_texts,
     load_embedding_cache,
@@ -55,3 +57,17 @@ def test_embedding_cache_round_trips_search_text_and_vectors(tmp_path):
 
     assert loaded["action_taken_label"].search_text == search_texts["action_taken_label"]
     assert loaded["action_taken_label"].embedding == (0.1, 0.2, 0.3)
+
+
+def test_committed_embeddings_match_application_descriptions():
+    catalog = load_schema()
+    cache = load_embedding_cache(
+        DEFAULT_COLUMN_EMBEDDINGS,
+        expected_fields=catalog.queryable_columns,
+    )
+
+    for field in catalog.prompt_schema():
+        cached = cache[field["name"]]
+        assert cached.search_text.startswith(field["description"])
+        expected_hash = sha256(cached.search_text.encode("utf-8")).hexdigest()
+        assert cached.source_text_hash == expected_hash

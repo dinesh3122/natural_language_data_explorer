@@ -49,12 +49,11 @@ The repository currently contains the bootstrap and transformation foundation, s
 
 The application should expose the semantic view to the model rather than the raw table. The raw and normalized objects remain available to bootstrap, validation, and audit workflows, not to unrestricted user SQL.
 
-Categorical code columns are preserved in `hmda_raw` and `hmda_normalized` for
-provenance, but are not part of the application view or SQL allowlist when a
-dictionary label companion exists. The view exposes the human-readable
-`*_label` companion instead. Derived semantic fields such as
-`derived_ethnicity` are preferred for broad questions; slot-level label
-companions remain available for explicitly slot-specific questions.
+All raw source values are preserved in `hmda_raw` and `hmda_normalized` for
+provenance, but are not part of the application view. The view exposes derived
+semantic fields and typed companions such as `*_numeric`, `*_status`, range
+bounds, booleans, and human-readable `*_label` columns. Derived semantic fields
+such as `derived_ethnicity` are preferred for broad questions.
 
 The schema catalog is generated from the machine-readable HMDA dictionary and transformation rules. It must be supplied to both prompt construction and SQL validation so that the model-facing contract and executable allowlist cannot drift silently.
 
@@ -62,10 +61,21 @@ The schema catalog is generated from the machine-readable HMDA dictionary and tr
 
 Preserve every source value, then add explicit companions for fields whose meaning cannot be represented safely by one SQLite type:
 
-- nullable numeric columns for arithmetic;
-- status columns for numeric, range, missing, exempt, and not-applicable states;
-- lower/upper bounds and an open-ended flag for ranges; and
-- decoded label columns for published codes.
+- Nullable numeric columns for arithmetic and numeric comparisons.
+- Field-specific reporting statuses. For example, numeric sources can report
+  `missing` for blanks, `exempt`, `numeric`, or `dictionary_value` for values
+  such as `NA`. Range sources can also report `range`.
+- Separate lower and upper endpoints and an open-ended flag for published bins.
+- Decoded text labels for categorical codes.
+- Nullable boolean flags for reported yes/no answers, with separate reporting
+  status columns.
+- A county-name lookup from county FIPS codes.
+
+The view also exposes published derived categories, the derived MSA/MD code,
+the activity year, and the application row identifier. The catalog identifies
+raw source fields through the manifest. Categorical names such as `lien_status`
+and `hoepa_status` are available to generated SQL as their decoded
+`*_label` columns.
 
 This is preferable to one generic schema query because it makes the important distinctions visible to both the model and the validator. If the first wide view becomes difficult to use, the next options are a documented metadata catalog, domain-specific views, or long-form code/value tables for repeated fields. Those are extensions, not reasons to expose raw mixed-type columns.
 
@@ -82,10 +92,14 @@ This is preferable to one generic schema query because it makes the important di
    A clarification response stops the request before the provider is called.
 4. The query service retrieves a compact schema context for the current question
    plus prior user questions using one retrieval document per application field.
+   Each document starts with the column's intended SQL use or reporting
+   semantics. Numeric and decoded-label documents can add the source
+   definition, and categorical documents include example values. The same
+   role-specific description is available in the provider prompt.
    SQLite FTS5/BM25 and Cohere `embed-v5.0-pro` semantic rankings are fused by
-   RRF with `k=60`; the top 20 individual fields are selected. There is no
-   automatic companion-group expansion. The full catalog remains authoritative
-   for guardrails, while the retrieved context is only a prompt optimization.
+   RRF with `k=60`; the top 20 individual fields are selected. The full catalog
+   defines the SQLite application view, and the retrieved fields provide the
+   prompt context.
 5. The provider receives the current question, bounded historical context,
    SQLite dialect, data coverage, compact semantic schema, status semantics,
    allowed operations, and result budget. Historical context is explicitly

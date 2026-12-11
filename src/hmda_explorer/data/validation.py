@@ -165,7 +165,7 @@ def validate_database(
         county_counts = {
             f"{code}|{name}": count
             for code, name, count in connection.execute(
-                'SELECT "county_code", "county_name", COUNT(*) FROM "v_hmda_applications" GROUP BY "county_code", "county_name"'
+                'SELECT "county_code", "county_name", COUNT(*) FROM "hmda_normalized" GROUP BY "county_code", "county_name"'
             )
         }
         report["metrics"]["county_counts"] = county_counts

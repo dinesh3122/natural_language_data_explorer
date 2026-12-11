@@ -106,7 +106,7 @@ def test_guardrails_reject_unsafe_or_unbounded_sql(policy, sql, code):
 def test_guardrails_require_matching_named_parameters(policy):
     with pytest.raises(GuardrailError, match="Missing SQL parameters"):
         validate(
-            "SELECT * FROM v_hmda_applications WHERE county_code = :county LIMIT 1",
+            "SELECT * FROM v_hmda_applications WHERE county_name = :county LIMIT 1",
             policy,
         )
     with pytest.raises(GuardrailError, match="Unused SQL parameters"):
@@ -197,8 +197,8 @@ def test_guardrails_do_not_reject_safe_categorical_values_by_dictionary_domain(p
         ),
         (
             "SELECT COUNT(*) FROM v_hmda_applications "
-            "WHERE county_code IN (:la, :santa_barbara)",
-            {"la": "06037", "santa_barbara": "06083"},
+            "WHERE county_name = :county",
+            {"county": "Santa Barbara County"},
         ),
     ],
 )
@@ -233,7 +233,7 @@ def test_guardrails_allow_only_in_scope_year_and_counties(
             "SELECT COUNT(*) FROM v_hmda_applications "
             "WHERE county_code = :county_code",
             {"county_code": "06059"},
-            "county_out_of_scope",
+            "unknown_column",
         ),
         (
             "SELECT COUNT(*) FROM v_hmda_applications "

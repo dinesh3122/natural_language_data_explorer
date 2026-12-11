@@ -190,6 +190,9 @@ Status: `Planned after first app`
 - Use the tracked `data/application_schema.csv` export as the starting field
   catalog for evaluation cases; keep raw audit-only columns out of the eval
   question surface.
+- Use the refreshed column descriptions and Cohere cache from D-036. Include
+  companion-selection cases for numeric values, reporting status, decoded
+  labels, published range endpoints, and boolean flags in the baseline.
 - Include aggregations, grouping, filters, null/messy values, ranges, coded labels, ambiguity, nonexistent fields, and unanswerable requests.
 - Build a headless harness that records model/configuration, generated SQL, guardrail decision, execution outcome, answer, latency, and correctness.
 - Establish a baseline and publish failures, not only aggregate scores.

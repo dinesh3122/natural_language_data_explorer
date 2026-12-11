@@ -44,9 +44,10 @@ def test_lexical_retrieval_selects_individual_columns():
 
     names = {field["name"] for field in result.schema}
     assert result.decision == "proceed"
-    assert "loan_amount" in result.selected_fields
+    assert "loan_amount_numeric" in result.selected_fields
     assert "loan_amount_numeric" in names
-    assert {"county_code", "county_name"} <= names
+    assert "county_name" in names
+    assert "county_code" not in names
     assert result.schema_chars <= 24_000
 
 
@@ -84,6 +85,31 @@ def test_label_companion_search_text_inherits_observed_labels():
     assert "Application denied" in texts["action_taken_label"]
 
 
+@pytest.mark.parametrize(
+    ("question", "expected", "other"),
+    [
+        ("average interest rate", "interest_rate_numeric", "interest_rate_status"),
+        ("interest rates reported as exempt", "interest_rate_status", "interest_rate_numeric"),
+        ("loans with missing discount points", "discount_points_status", "discount_points_numeric"),
+        ("upper endpoint of co-applicant age", "co-applicant_age_upper", "co-applicant_age_lower"),
+        (
+            "open-ended debt-to-income brackets",
+            "debt_to_income_ratio_is_open_ended",
+            "debt_to_income_ratio_lower",
+        ),
+        (
+            "applicants age 62 or older",
+            "applicant_age_above_62_boolean",
+            "applicant_age_above_62_status",
+        ),
+    ],
+)
+def test_lexical_retrieval_prefers_companion_for_requested_use(question, expected, other):
+    result = SchemaRetriever(load_schema()).retrieve(question)
+
+    assert result.scores[expected] > result.scores.get(other, 0)
+
+
 class FakeEmbeddingProvider:
     def __init__(self):
         self.calls: list[str] = []
@@ -114,7 +140,7 @@ def test_semantic_retrieval_uses_permanent_document_cache_and_query_embedding():
         "What was the mortgage principal?",
         "What was the mortgage principal?",
     ]
-    assert "loan_amount" in first.selected_fields
+    assert "loan_amount_numeric" in first.selected_fields
 
 
 class FailingEmbeddingProvider:
@@ -132,7 +158,7 @@ def test_semantic_failure_falls_back_to_lexical_retrieval():
 
     assert result.semantic_used is False
     assert result.decision == "proceed"
-    assert "loan_amount" in result.selected_fields
+    assert "loan_amount_numeric" in result.selected_fields
 
 
 def test_rrf_combines_bm25_and_embedding_rankings():

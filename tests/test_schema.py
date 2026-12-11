@@ -31,10 +31,17 @@ def test_catalog_exposes_only_curated_application_columns(catalog: SchemaCatalog
     assert "county_name" in columns
     assert "action_taken_label" in columns
     assert "action_taken" not in columns
+    assert "interest_rate" not in columns
+    assert "loan_amount" not in columns
+    assert "interest_rate_numeric" in columns
+    assert "interest_rate_status" in columns
     assert "applicant_ethnicity-1" not in columns
     assert "loan_to_value_ratio" not in columns
     assert "applicant_age" not in columns
     assert "_source_file_sha256" not in columns
+    for field in ("lien_status", "hoepa_status"):
+        assert field not in columns
+        assert f"{field}_label" in columns
 
 
 def test_catalog_prompt_schema_contains_dictionary_semantics(catalog: SchemaCatalog):
