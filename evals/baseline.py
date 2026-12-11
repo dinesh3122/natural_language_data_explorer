@@ -191,7 +191,8 @@ def run(output, workers):
             k: metadata[k] for k in ("source_file_sha256", "transform_version") if k in metadata},
         "provider_settings": {k: getattr(settings, k) for k in (
             "provider", "model", "reasoning_effort", "temperature", "timeout_seconds", "max_retries",
-            "repair_attempts", "context_tokens", "max_output_tokens", "max_prompt_chars")},
+            "repair_attempts", "guardrail_repair_attempts", "context_tokens",
+            "max_output_tokens", "max_prompt_chars")},
         "embedding_model": getattr(retriever.embedding_provider, "model", None),
         "top_k": retriever.top_k, "rrf_k": retriever.rrf_k, "max_schema_chars": retriever.max_schema_chars,
         "confidence_threshold_exclusive": MIN_QUERY_CONFIDENCE,

@@ -91,7 +91,9 @@ The provider prompt is bounded with `HMDA_PROVIDER_MAX_PROMPT_CHARS`, while
 providers receive `HMDA_PROVIDER_CONTEXT_TOKENS` and
 `HMDA_PROVIDER_MAX_OUTPUT_TOKENS`. The defaults are 48,000 prompt characters,
 16,384 context tokens, and 1,024 output tokens. Schema context is separately
-bounded at 12,000 characters.
+bounded at 12,000 characters. The planner is prompted to keep its plan concise
+while preserving the requested filters, groups, and denominators. The model
+comparison pilot can set the output cap to 1,200 tokens.
 
 ## Build the SQLite database
 
@@ -195,7 +197,11 @@ context; SQL, rows, parameters, assumptions, and diagnostics are excluded.
 Transient provider generation failures receive three retries after the initial
 attempt by default, with exponential backoff. The retry loop is inline in the
 provider client and can be configured through `.env`; malformed model output
-fails immediately and health checks remain single-pass.
+can receive one bounded repair when `HMDA_PROVIDER_REPAIR_ATTEMPTS=1`. SQL
+rejected by a guardrail can receive one separate repair when
+`HMDA_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS=1`. Both settings default to `0`, and
+every repaired plan passes the full local schema and SQL validation again.
+Health checks remain single-pass.
 
 The current test suite covers individual-field BM25 and
 semantic ranking, permanent-cache behavior, ambiguity handling, prompt budget

@@ -114,13 +114,17 @@ This is preferable to one generic schema query because it makes the important di
    allowed operations, and result budget. Historical context is explicitly
    non-authoritative; the current question takes priority.
    Prompt size and provider context/output budgets are bounded before generation.
+   The planner is asked to keep its plan concise while preserving required filters,
+   groupings, and denominators.
 6. The provider returns a structured query plan, a clarification request, or a
    safe refusal. Query plans include a confidence from 0 to 1. Plans at or below
    0.70 confidence become non-executable clarifications, and the top retrieved
    field choices are returned to the UI as buttons. The provider never executes
    SQL.
 7. The validator parses the plan, validates identifiers and operations, checks
-   parameters and limits, and returns an inspectable decision.
+   parameters and limits, and returns an inspectable decision. An opt-in repair
+   can correct one guardrail-rejected SQL plan; the replacement passes the same
+   full validation before execution.
 8. The executor runs only validated, parameterized SQL against a read-only
    connection with timeout and result budgets.
 9. The answer formatter creates a deterministic summary from only returned
@@ -165,9 +169,9 @@ generated query naming it is rejected as an unknown column. Scope predicates
 must use equality or `IN`; ambiguous or out-of-scope scope filters are rejected
 before execution.
 
-When validation fails after provider generation, the API returns the rejected
-SQL alongside the guardrail code and message. The UI labels it “Rejected SQL
-(not executed).” If validated SQL later fails or times out in SQLite, the API
+When validation still fails after any enabled repair, the API returns the last
+rejected SQL alongside the guardrail code and message. The UI labels it “Rejected
+SQL (not executed).” If validated SQL later fails or times out in SQLite, the API
 and UI show the SQL associated with that execution failure instead.
 
 Prompt instructions are not a security boundary. Parser/policy checks and database read-only permissions are defense in depth. Validation failures should return a safe reason without exposing prompts, secrets, or internal stack traces.
@@ -195,16 +199,20 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
   connection layer.
 - Transient provider failures raise `ProviderTransportError` or
   `ProviderTimeoutError` and are eligible for retry. Invalid JSON/model output
-  and invalid structured plans raise `QueryPlanValidationError`; both are
-  surfaced without retrying deterministic output failures. Invalid provider
-  settings raise `ProviderConfigurationError` and are never retried.
+  and invalid structured plans raise `QueryPlanValidationError`. A single format
+  repair is opt-in through `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` and disabled by
+  default. Invalid provider settings raise `ProviderConfigurationError` and are
+  never retried.
 - Provider adapters explicitly close their HTTP responses on timeout so the
   client-side timeout aborts the in-flight generation instead of leaving the
   request running after the API returns an error.
 - OpenAI and Ollama receive the shared prompt and
-  `QUERY_PLAN_JSON_SCHEMA` through their structured-output requests. A single
-  bounded repair attempt is opt-in through
-  `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` and disabled by default.
+  `QUERY_PLAN_JSON_SCHEMA` through their structured-output requests.
+- SQL-guardrail repair is separately opt-in through
+  `HMDA_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS=1` and disabled by default. It allows
+  one correction after a structured plan fails SQL policy validation. The result
+  passes the same parser and guardrails before execution. Each repair setting
+  allows at most one model correction per request.
 - If a provider returns `kind="query"` together with non-empty clarification text,
   the adapter converts that response into a non-executable clarification plan,
   discarding the accompanying SQL and parameters. Other invalid model output

@@ -741,6 +741,12 @@ Accepted 2026-12-10. The frozen benchmark expects a refusal when the original re
 
 Accepted 2026-12-10. Run each root question once through the production service with its normal provider retries. Preserve the actual first reply for clarification follow-ups. Record the exact formatter text, model assumptions, returned table and delivered prose. Grade the SQL interpretation, formatter coverage and groundedness of the rewrite separately. A model can correctly summarize the three rows it received while the user asked for every group. The full table earns separate credit in that case. Review supporting counts, rounding and alternative presentations against the frozen references. The reviewed artifacts stay outside the planner. See the [scoring guide](../evals/README.md) and [first report](../evals/results/v1-baseline/report.md).
 
+## D-048 — Keep planner repairs separately bounded
+
+Accepted 2026-12-11. Malformed planner output and SQL rejected by guardrails fail at different validation stages, so they use separate opt-in settings. `HMDA_PROVIDER_REPAIR_ATTEMPTS=1` permits one correction for invalid JSON or plan-schema output. `HMDA_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS=1` permits one correction after SQL guardrail rejection. Both default to zero. Every repaired plan must pass the complete parser and SQL policy checks; rejected SQL is never executed. Normal transient transport retries remain separate. The Mini pilot may enable either repair and measure its effect without changing default runtime behavior.
+
+The planner prompt requests concise output while preserving required filters, groupings, and denominators. The comparison pilot can use a 1,200-token cap; the application default remains 1,024. Prompt improvements may encourage clarification but do not guarantee safer routing.
+
 ## Recording future decisions
 
 Add a dated entry when changing a storage layer, semantic contract, provider protocol, guardrail policy, evaluation metric, or production boundary. Include context, decision, alternatives, consequences, and the code/tests that make the decision current. Mark an old entry `Superseded` and link the replacing entry when a decision changes.

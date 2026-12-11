@@ -223,6 +223,17 @@ class LLMProvider(ABC):
         """Generate a structured query plan; do not execute SQL here."""
         raise NotImplementedError
 
+    def repair_query_plan(
+        self,
+        provider_request: ProviderRequest,
+        invalid_plan: "QueryPlan",
+        *,
+        error_code: str,
+        error_message: str,
+    ) -> ProviderResult | None:
+        """Correct one guardrail-rejected plan when the adapter enables repair."""
+        return None
+
     def generate_answer(self, answer_request: AnswerRequest) -> ProviderAnswerResult:
         """Turn verified query results into a grounded natural-language answer."""
         raise AnswerGenerationError(

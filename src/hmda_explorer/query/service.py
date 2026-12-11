@@ -172,59 +172,70 @@ class QueryService:
             conversation=conversation,
         )
         provider_result = self.provider.generate(provider_request)
-        plan = provider_result.plan
+        for repair_attempt in range(2):
+            plan = provider_result.plan
+            if plan.kind == "clarification":
+                options = self._retrieval_options(retrieval)
+                return QueryServiceResponse(
+                    request_id=request_id,
+                    question=question,
+                    kind=plan.kind,
+                    answer=plan.clarification,
+                    assumptions=plan.assumptions,
+                    clarification=plan.clarification,
+                    clarification_options=options,
+                )
+            if plan.kind == "refusal":
+                return QueryServiceResponse(
+                    request_id=request_id,
+                    question=question,
+                    kind=plan.kind,
+                    answer=plan.refusal_reason,
+                    assumptions=plan.assumptions,
+                    refusal_reason=plan.refusal_reason,
+                )
+            if (
+                field_selection is None
+                and plan.confidence is not None
+                and plan.confidence <= MIN_QUERY_CONFIDENCE
+            ):
+                options = self._retrieval_options(retrieval)
+                clarification = (
+                    "I am not more than 70% confident about the HMDA field or "
+                    "interpretation for this question."
+                )
+                if options:
+                    clarification += " Choose the closest interpretation below."
+                else:
+                    clarification += " Please name the field or interpretation you want."
+                return QueryServiceResponse(
+                    request_id=request_id,
+                    question=question,
+                    kind="clarification",
+                    answer=clarification,
+                    assumptions=plan.assumptions,
+                    clarification=clarification,
+                    clarification_options=options,
+                )
 
-        if plan.kind == "clarification":
-            options = self._retrieval_options(retrieval)
-            return QueryServiceResponse(
-                request_id=request_id,
-                question=question,
-                kind=plan.kind,
-                answer=plan.clarification,
-                assumptions=plan.assumptions,
-                clarification=plan.clarification,
-                clarification_options=options,
-            )
-        if plan.kind == "refusal":
-            return QueryServiceResponse(
-                request_id=request_id,
-                question=question,
-                kind=plan.kind,
-                answer=plan.refusal_reason,
-                assumptions=plan.assumptions,
-                refusal_reason=plan.refusal_reason,
-            )
-
-        if (
-            field_selection is None
-            and plan.confidence is not None
-            and plan.confidence <= MIN_QUERY_CONFIDENCE
-        ):
-            options = self._retrieval_options(retrieval)
-            clarification = (
-                "I am not more than 70% confident about the HMDA field or "
-                "interpretation for this question."
-            )
-            if options:
-                clarification += " Choose the closest interpretation below."
-            else:
-                clarification += " Please name the field or interpretation you want."
-            return QueryServiceResponse(
-                request_id=request_id,
-                question=question,
-                kind="clarification",
-                answer=clarification,
-                assumptions=plan.assumptions,
-                clarification=clarification,
-                clarification_options=options,
-            )
-
-        try:
-            validated = validate_query_plan(plan, self.guardrail_policy)
-        except GuardrailError as error:
-            # The SQL is useful for debugging and user correction, but remains
-            # explicitly marked as rejected and is never passed to the executor.
-            raise GuardrailError(error.code, error.message, sql=plan.sql) from error
+            try:
+                validated = validate_query_plan(plan, self.guardrail_policy)
+                break
+            except GuardrailError as error:
+                if repair_attempt:
+                    raise GuardrailError(
+                        error.code, error.message, sql=plan.sql
+                    ) from error
+                provider_result = self.provider.repair_query_plan(
+                    provider_request,
+                    plan,
+                    error_code=error.code,
+                    error_message=error.message,
+                )
+                if provider_result is None:
+                    raise GuardrailError(
+                        error.code, error.message, sql=plan.sql
+                    ) from error
         execution = self.executor.execute(validated)
         return self._query_response(
             request_id=request_id,

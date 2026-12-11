@@ -26,6 +26,7 @@ DEFAULT_TEMPERATURE = 0.0
 DEFAULT_PROVIDER_RETRIES = 3
 DEFAULT_PROVIDER_RETRY_BACKOFF_SECONDS = 0.25
 DEFAULT_PROVIDER_REPAIR_ATTEMPTS = 0
+DEFAULT_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS = 0
 DEFAULT_PROVIDER_CONTEXT_TOKENS = 16_384
 DEFAULT_PROVIDER_MAX_OUTPUT_TOKENS = 1_024
 DEFAULT_PROVIDER_MAX_PROMPT_CHARS = 48_000
@@ -51,6 +52,7 @@ class ProviderSettings:
     max_retries: int = DEFAULT_PROVIDER_RETRIES
     retry_backoff_seconds: float = DEFAULT_PROVIDER_RETRY_BACKOFF_SECONDS
     repair_attempts: int = DEFAULT_PROVIDER_REPAIR_ATTEMPTS
+    guardrail_repair_attempts: int = DEFAULT_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS
     context_tokens: int = DEFAULT_PROVIDER_CONTEXT_TOKENS
     max_output_tokens: int = DEFAULT_PROVIDER_MAX_OUTPUT_TOKENS
     max_prompt_chars: int = DEFAULT_PROVIDER_MAX_PROMPT_CHARS
@@ -89,6 +91,10 @@ class ProviderSettings:
         if self.repair_attempts not in {0, 1}:
             raise ProviderConfigurationError(
                 "HMDA_PROVIDER_REPAIR_ATTEMPTS must be 0 or 1"
+            )
+        if self.guardrail_repair_attempts not in {0, 1}:
+            raise ProviderConfigurationError(
+                "HMDA_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS must be 0 or 1"
             )
         if self.context_tokens <= 0:
             raise ProviderConfigurationError(
@@ -192,6 +198,14 @@ def load_provider_settings(
                 str(DEFAULT_PROVIDER_REPAIR_ATTEMPTS),
             )
         )
+        guardrail_repair_attempts = int(
+            _setting(
+                environment,
+                dotenv,
+                "HMDA_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS",
+                str(DEFAULT_PROVIDER_GUARDRAIL_REPAIR_ATTEMPTS),
+            )
+        )
         context_tokens = int(
             _setting(
                 environment,
@@ -239,6 +253,7 @@ def load_provider_settings(
         max_retries=retries,
         retry_backoff_seconds=retry_backoff,
         repair_attempts=repair_attempts,
+        guardrail_repair_attempts=guardrail_repair_attempts,
         context_tokens=context_tokens,
         max_output_tokens=max_output_tokens,
         max_prompt_chars=max_prompt_chars,

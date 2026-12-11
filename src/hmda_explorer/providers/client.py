@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen
 from ..config import ProviderSettings
 from ..query.prompts import (
     build_answer_prompt,
+    build_query_plan_guardrail_repair_prompt,
     build_query_plan_prompt,
     build_query_plan_repair_prompt,
 )
@@ -306,6 +307,41 @@ class ProviderClient(LLMProvider):
                 self._plan_raw_output(response), provider_name=self.provider_name
             )
 
+        return ProviderResult(
+            request_id=provider_request.request_id,
+            provider=self.provider_name,
+            model=self.model_name,
+            plan=plan,
+            latency_ms=(time.perf_counter() - started) * 1000,
+            usage=self._usage(response),
+            raw_output=raw_output,
+            expected_request_id=provider_request.request_id,
+        )
+
+    def repair_query_plan(
+        self,
+        provider_request: ProviderRequest,
+        invalid_plan: Any,
+        *,
+        error_code: str,
+        error_message: str,
+    ) -> ProviderResult | None:
+        if self.settings.guardrail_repair_attempts != 1:
+            return None
+        started = time.perf_counter()
+        prompt = build_query_plan_guardrail_repair_prompt(
+            provider_request,
+            invalid_plan,
+            error_code=error_code,
+            error_message=error_message,
+        )
+        self._ensure_prompt_budget(prompt)
+        response = self._retry(
+            lambda: self._generate_plan_once(provider_request, prompt)
+        )
+        plan, raw_output = parse_query_plan_output(
+            self._plan_raw_output(response), provider_name=self.provider_name
+        )
         return ProviderResult(
             request_id=provider_request.request_id,
             provider=self.provider_name,
