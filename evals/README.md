@@ -66,7 +66,16 @@ The default uses three concurrent sessions. Change `--workers` to control concur
 
 The runner produces a routing matrix and a strict numerical comparison. The numerical check accepts different aliases, column order and equivalent row sets. Some valid answers include extra supporting counts or express a share as a fraction. The strict projection metric flags these for review. Use the original question and frozen SQL to judge SQL semantics, including the requested population, units, grouping and ordering. Empty, zero and undefined results have distinct meanings.
 
-For each executed query compare the rows to the formatter text and compare the LLM answer to the question, formatter text and assumptions. Mark formatter coverage complete when the requested values in the returned table reach the writer with sufficient precision. Mark a rewrite faithful when the evidence supports its material claims, even if the input contains only a preview. Mark the final answer correct only if it answers the original question completely with grounded facts and appropriate precision. Grade a refusal or clarification by its specific explanation and actual execution outcome. Give fallback prose its own final-answer score and omit LLM-faithfulness scoring for that turn.
+For each executed query, compare the rows with the deterministic formatter text.
+New runs record the model's template when one was generated and the final answer
+after local substitution. Mark formatter coverage complete when the rendered
+answer can contain the requested values with sufficient precision. Mark model
+phrasing faithful when its claims match the question, actual result, bound
+filters, and assumptions. Mark the final answer correct when it answers the
+original question completely with grounded facts and appropriate precision.
+Grade a refusal or clarification by its explanation and actual execution outcome.
+Give fallback prose its own final-answer score and omit LLM-faithfulness
+scoring for that turn.
 
 Record the verdicts in a `review.json` alongside the trace, using the [baseline review](results/v1-baseline/review.json) as the format. The review identifies each root by ID and each follow-up by ID plus `-follow`. Bind the review to the SHA-256 of that run's journal. Rebuild the report offline with the following command.
 

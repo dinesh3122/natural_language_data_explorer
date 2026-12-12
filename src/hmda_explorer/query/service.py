@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from ..providers.contract import (
     AnswerRequest,
+    ContractError,
     ConversationMessage,
     MAX_CONVERSATION_EXCHANGES,
     MAX_CONVERSATION_MESSAGES,
@@ -59,6 +60,7 @@ class QueryServiceResponse:
     returned_row_count: int | None = None
     truncated: bool = False
     elapsed_ms: float | None = None
+    answer_source: Literal["llm", "formatter_fallback"] | None = None
 
 
 @dataclass(frozen=True)
@@ -405,29 +407,29 @@ class QueryService:
         *,
         request_id: str,
         question: str,
-        plan: Any,
+        plan: QueryPlan,
         execution: ExecutionResult,
     ) -> QueryServiceResponse:
-        deterministic_answer = self.answer_formatter.format(
-            execution,
-            assumptions=plan.assumptions,
-        )
-        answer = deterministic_answer
-        try:
-            answer_result = self.provider.generate_answer(
-                AnswerRequest(
-                    request_id=request_id,
-                    question=question,
-                    formatted_result=deterministic_answer,
-                    assumptions=tuple(plan.assumptions),
+        answer = None
+        template = self.answer_formatter.prepare_template(execution, plan.parameters)
+        if template is not None:
+            try:
+                answer_result = self.provider.generate_answer(
+                    AnswerRequest(
+                        request_id=request_id,
+                        question=question,
+                        result_layout=template.layout,
+                        assumptions=tuple(plan.assumptions),
+                        parameters=template.parameters,
+                    )
                 )
-            )
-            answer = answer_result.answer
-        except (ProviderError, NotImplementedError):
-            # Answer synthesis improves readability but must never make a
-            # verified query result unavailable. The deterministic summary is
-            # the safe fallback for unavailable or unsupported answer models.
-            answer = deterministic_answer
+            except (ProviderError, ContractError, NotImplementedError):
+                pass
+            else:
+                answer = template.render(answer_result.answer)
+        answer_source = "llm" if answer is not None else "formatter_fallback"
+        if answer is None:
+            answer = self.answer_formatter.format(execution, assumptions=plan.assumptions)
 
         return QueryServiceResponse(
             request_id=request_id,
@@ -442,4 +444,5 @@ class QueryService:
             returned_row_count=execution.returned_row_count,
             truncated=execution.truncated,
             elapsed_ms=execution.elapsed_ms,
+            answer_source=answer_source,
         )

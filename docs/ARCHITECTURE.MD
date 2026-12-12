@@ -6,7 +6,7 @@ The data foundation, provider-neutral query-plan contract, consolidated
 LLM client for OpenAI `gpt-6.1-terra` and a selectable Ollama alternative, explicit
 provider-output JSON Schema,
 SQLGlot guardrails, and the read-only SQLite executor are implemented. Query
-orchestration, verified-result formatting, provider-grounded answer synthesis,
+orchestration, verified-result formatting, model-written answer templates,
 the API, and Streamlit UI are implemented. The Phase 7 benchmark includes a
 read-only reference-query verifier and offline checks of preflight and retrieval.
 The live harness exercises the query service and records SQL, formatter output and final prose for independent scoring. The
@@ -35,7 +35,7 @@ SQL validator / policy engine <--- schema catalog + HMDA metadata
 Read-only executor --> SQLite semantic view
         |
         v
-Verified result formatter --> grounded answer synthesis --> answer + table + SQL + safe diagnostics
+Result layout --> model-written template --> validate and insert SQLite values --> answer + table + SQL
 
 Bootstrap: CSV -> raw table -> normalized table -> application view + metadata
 Evaluation: frozen cases -> same query service, validator, executor, formatter
@@ -135,16 +135,15 @@ This is preferable to one generic schema query because it makes the important di
    no rejected SQL reaches the executor.
 8. The executor runs only validated, parameterized SQL against a read-only
    connection with timeout and result budgets.
-9. The formatter renders returned rows in SQL order. For multirow results the
-   formatted rows share a 4,000-character budget. Overflow produces a preview
-   with its row count. Executor truncation is reported separately. The formatter
-   explains empty results, and a scalar zero retains its numeric meaning.
-   Answer synthesis receives the question, summary, and planner assumptions.
-   The prompt requires requested groups and their values in result order.
-   Observations must come from the result. Assumptions describe calculation choices.
-10. If answer synthesis is unavailable, errors, times out, or returns empty
-    text, the deterministic summary is returned so a verified result is never
-    lost because of presentation.
+9. For a result that fits the answer budget, the model receives the question,
+   bound SQL parameters, assumptions, and an ordered layout of the column names,
+   cell types, and placeholders. The result cells stay in the app. The app checks
+   the returned template for invented quantities, unknown or missing placeholders,
+   and result order before inserting the SQLite values and any referenced filters.
+10. Empty, truncated, and oversized results use deterministic formatting, as do
+    failed or invalid templates. For multirow results the formatter uses a
+    4,000-character budget and reports how many rows fit the preview. Executor
+    truncation is reported separately. A numeric zero remains distinct from NULL.
 11. The UI and evaluation harness display or record the same structured result,
     including the generated SQL and rows needed for verification.
 
@@ -236,11 +235,11 @@ Prompt instructions are not a security boundary. Parser/policy checks and databa
   discarding the accompanying SQL and parameters. Other invalid model output
   remains a `QueryPlanValidationError`.
 - After verified SQL execution, the same configured provider receives an
-  `AnswerRequest` containing the user question, deterministic formatted result,
-  and assumptions. Answer synthesis is plain text rather than query-plan JSON;
-  it cannot change the executed SQL or result rows. `AnswerGenerationError`
-  and other provider failures use the deterministic formatter as a safe
-  fallback.
+  `AnswerRequest` containing the user question, bound parameters, result
+  placeholders, and assumptions. The provider returns a plain-text template.
+  The formatter validates and fills it locally. `AnswerGenerationError`,
+  other provider failures, and invalid templates use the deterministic
+  formatter as a fallback.
 - `src/hmda_explorer/query`: structured-plan guardrails, read-only executor,
   deterministic answer formatter, provider-grounded answer synthesis,
   preflight checks, and synchronous query orchestration. Hybrid column
@@ -308,7 +307,7 @@ UI. Runtime schema retrieval uses a committed Cohere cache and falls back to
 BM25 when query embedding is unavailable. The real-data smoke suite verifies
 the query path against the database; the headless evaluation harness uses the
 same service factory as FastAPI. It records retrieval, plans, execution,
-formatter input, and delivered answers for review. The current OpenAI default
+formatter output, model templates, and delivered answers for review. The current OpenAI default
 and comparison evidence are recorded in [D-045](DECISIONS.MD#d-045--set-gpt-61-terra-as-the-default-openai-model); the tracked baseline and rerun steps are in the [evaluation guide](../evals/README.md).
 
 Update this section when one of these current boundaries changes.

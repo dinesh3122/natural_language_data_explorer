@@ -30,10 +30,7 @@ def answer_request() -> AnswerRequest:
     return AnswerRequest(
         request_id="req-answer",
         question="What is the average loan amount by county?",
-        formatted_result=(
-            "The query returned 2 rows. Preview: county name=Los Angeles County, "
-            "average loan amount=603,374.27."
-        ),
+        result_layout="county_name = {{r1c1}} (text) | average_amount = {{r1c2}} (number)",
     )
 
 
@@ -93,18 +90,18 @@ def test_ollama_generate_answer_uses_plain_text_generation(monkeypatch):
     def fake_request(method, path, payload=None):
         captured.update(method=method, path=path, payload=payload)
         return {
-            "response": "Los Angeles County had the higher average loan amount.",
+            "response": "In {{r1c1}}, the average amount was {{r1c2}}.",
             "eval_count": 12,
         }
 
     monkeypatch.setattr(instance, "_request_json", fake_request)
     result = instance.generate_answer(answer_request())
 
-    assert result.answer == "Los Angeles County had the higher average loan amount."
+    assert result.answer == "In {{r1c1}}, the average amount was {{r1c2}}."
     assert captured["path"] == "/api/generate"
     assert "format" not in captured["payload"]
     assert "What is the average loan amount by county?" in captured["payload"]["prompt"]
-    assert "603,374.27" in captured["payload"]["prompt"]
+    assert "average_amount = {{r1c2}}" in captured["payload"]["prompt"]
 
 
 def test_ollama_rejects_prompts_over_the_configured_budget():

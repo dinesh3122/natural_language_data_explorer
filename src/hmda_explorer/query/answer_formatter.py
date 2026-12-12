@@ -3,14 +3,56 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from numbers import Real
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 from .executor import ExecutionResult
 
 
+_SLOT = re.compile(r"\{\{(?:r[1-9]\d*c[1-9]\d*|p[1-9]\d*)\}\}")
+_LITERAL_QUANTITY = re.compile(
+    r"\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
+    r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
+    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|"
+    r"thousand|million|billion|trillion)s?\b",
+    re.IGNORECASE,
+)
+_MARKDOWN = re.compile(r"([\\`*_{}\[\]<>#|])")
+
+
+@dataclass(frozen=True)
+class AnswerTemplate:
+    """The provider's result layout and the values held by the app."""
+
+    layout: str
+    parameters: tuple[Mapping[str, Any], ...]
+    bindings: Mapping[str, str]
+    row_by_slot: Mapping[str, int]
+
+    def render(self, template: str) -> str | None:
+        if not isinstance(template, str) or not template.strip() or "}}{{" in template:
+            return None
+        matches = _SLOT.findall(template)
+        if any(slot not in self.bindings for slot in matches):
+            return None
+        result_slots = [slot for slot in matches if slot in self.row_by_slot]
+        if (
+            len(result_slots) != len(self.row_by_slot)
+            or set(result_slots) != self.row_by_slot.keys()
+        ):
+            return None
+        rows = [self.row_by_slot[slot] for slot in result_slots]
+        if rows != sorted(rows):
+            return None
+        prose = _SLOT.sub("", template)
+        if "{" in prose or "}" in prose or _LITERAL_QUANTITY.search(prose):
+            return None
+        return _SLOT.sub(lambda match: self.bindings[match[0]], template)
+
+
 class AnswerFormatter:
-    """Summarize verified result data without asking a model to interpret it."""
+    """Format verified results and bind them into validated answer templates."""
 
     def __init__(self, *, max_row_text_chars: int = 4_000, max_value_length: int = 120):
         if max_row_text_chars <= 0 or max_value_length <= 0:
@@ -51,6 +93,46 @@ class AnswerFormatter:
         # UI's expandable details section. Keeping them out of this sentence
         # makes the answer readable without hiding the provenance metadata.
         return answer
+
+    def prepare_template(
+        self, result: ExecutionResult, parameters: Mapping[str, Any]
+    ) -> AnswerTemplate | None:
+        """Build a bounded description of result cells without exposing their values."""
+        if not result.rows or result.truncated:
+            return None
+
+        lines = []
+        bindings = {}
+        row_by_slot = {}
+        remaining = self.max_row_text_chars
+        for row_index, row in enumerate(result.rows, start=1):
+            cells = []
+            for column_index, (column, value) in enumerate(zip(result.columns, row), start=1):
+                slot = f"{{{{r{row_index}c{column_index}}}}}"
+                if value is None:
+                    value_type, display = "unavailable", "unavailable"
+                elif self._is_number(value) and self._is_percentage_column(column):
+                    value_type = "percentage, includes %"
+                    display = f"{self._format_value(value, column=column)}%"
+                else:
+                    value_type = "number" if self._is_number(value) else "text"
+                    display = self._format_value(value, column=column)
+                cells.append(f"{column} = {slot} ({value_type})")
+                bindings[slot] = _MARKDOWN.sub(r"\\\1", display)
+                row_by_slot[slot] = row_index
+            line = " | ".join(cells)
+            remaining -= max(len(line), len(self._format_row(result.columns, row))) + 1
+            if remaining < 0:
+                return None
+            lines.append(line)
+
+        parameter_context = []
+        for index, (name, value) in enumerate(parameters.items(), start=1):
+            slot = f"{{{{p{index}}}}}"
+            parameter_context.append({"name": name, "value": value, "slot": slot})
+            # Bound filters use their original representation, for example 2024.
+            bindings[slot] = _MARKDOWN.sub(r"\\\1", str(value))
+        return AnswerTemplate("\n".join(lines), tuple(parameter_context), bindings, row_by_slot)
 
     def _format_scalar(self, column: str, value: Any) -> str:
         label = self._humanize_column(column)

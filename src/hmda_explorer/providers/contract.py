@@ -143,19 +143,20 @@ class ProviderRequest:
 
 @dataclass(frozen=True)
 class AnswerRequest:
-    """Provider input for grounded natural-language answer synthesis."""
+    """Provider input for a natural-language template with result placeholders."""
 
     request_id: str
     question: str
-    formatted_result: str
+    result_layout: str
     assumptions: tuple[str, ...] = ()
-    response_format: str = "natural_language_answer_v1"
+    parameters: tuple[Mapping[str, Any], ...] = ()
+    response_format: str = "answer_template_v1"
 
     def __post_init__(self) -> None:
         _require_text(self.request_id, "request_id")
         _require_text(self.question, "question")
-        _require_text(self.formatted_result, "formatted_result")
-        if self.response_format != "natural_language_answer_v1":
+        _require_text(self.result_layout, "result_layout")
+        if self.response_format != "answer_template_v1":
             raise ContractError("Unsupported answer response format")
         if any(not isinstance(item, str) or not item.strip() for item in self.assumptions):
             raise ContractError("Answer assumptions must be non-empty strings")
@@ -163,6 +164,8 @@ class AnswerRequest:
 
 @dataclass(frozen=True)
 class ProviderAnswerResult:
+    """The provider's answer template, before the app inserts any values."""
+
     request_id: str
     provider: str
     model: str

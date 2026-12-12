@@ -32,10 +32,7 @@ def answer_request() -> AnswerRequest:
     return AnswerRequest(
         request_id="req-answer",
         question="What is the average loan amount by county?",
-        formatted_result=(
-            "The query returned 2 rows. Preview: county name=Los Angeles County, "
-            "average loan amount=603,374.27."
-        ),
+        result_layout="county_name = {{r1c1}} (text) | average_amount = {{r1c2}} (number)",
         assumptions=("Each application row counts once.",),
     )
 
@@ -124,8 +121,7 @@ def test_openai_generate_answer_uses_plain_text_completion(monkeypatch):
                 {
                     "message": {
                         "content": (
-                            "Los Angeles County had an average loan amount of "
-                            "$603,374.27."
+                            "In {{r1c1}}, the average loan amount was ${{r1c2}}."
                         )
                     }
                 }
@@ -137,14 +133,14 @@ def test_openai_generate_answer_uses_plain_text_completion(monkeypatch):
     result = instance.generate_answer(answer_request())
 
     assert result.answer == (
-        "Los Angeles County had an average loan amount of $603,374.27."
+        "In {{r1c1}}, the average loan amount was ${{r1c2}}."
     )
     assert captured["method"] == "POST"
     assert captured["path"] == "/chat/completions"
     assert captured["payload"]["model"] == "gpt-6.1-sol"
     assert "response_format" not in captured["payload"]
     assert "What is the average loan amount by county?" in captured["payload"]["messages"][0]["content"]
-    assert "603,374.27" in captured["payload"]["messages"][0]["content"]
+    assert "average_amount = {{r1c2}}" in captured["payload"]["messages"][0]["content"]
 
 
 def test_openai_invalid_output_is_query_plan_validation_error(monkeypatch):

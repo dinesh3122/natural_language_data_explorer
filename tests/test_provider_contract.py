@@ -182,7 +182,7 @@ def answer_request() -> AnswerRequest:
     return AnswerRequest(
         request_id="req-answer",
         question="What is the average loan amount by county?",
-        formatted_result="The query returned 2 rows.",
+        result_layout="application_count = {{r1c1}} (number)",
     )
 
 
@@ -234,7 +234,7 @@ def test_provider_client_retries_answer_timeouts_inline(monkeypatch):
         if calls <= 2:
             raise ProviderTimeoutError("temporary answer timeout")
         return {
-            "choices": [{"message": {"content": "There were two results."}}]
+            "choices": [{"message": {"content": "There were {{r1c1}} applications."}}]
         }
 
     monkeypatch.setattr(provider, "_generate_answer_once", flaky_answer)
@@ -242,7 +242,7 @@ def test_provider_client_retries_answer_timeouts_inline(monkeypatch):
 
     result = provider.generate_answer(answer_request())
 
-    assert result.answer == "There were two results."
+    assert result.answer == "There were {{r1c1}} applications."
     assert calls == 3
 
 

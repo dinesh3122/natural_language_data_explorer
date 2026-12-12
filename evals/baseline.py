@@ -97,20 +97,20 @@ def record_turn(service, question, conversation, field_selection, *, pace=None):
         turn.update(guardrail="allowed", executed_sql=validated.sql, execution="attempted")
         result = service.executor.execute(validated)
         turn.update(execution="succeeded", columns=result.columns, rows=result.rows,
-                    truncated=result.truncated, sqlite_ms=round(result.elapsed_ms, 1))
+                    truncated=result.truncated, sqlite_ms=round(result.elapsed_ms, 1),
+                    formatter_text=service.answer_formatter.format(result))
         return result
 
     def answer(request):
         nonlocal pacing_seconds
-        turn["formatter_text"] = request.formatted_result
         if pace:
             pacing_seconds += pace()
         try:
             result = service.provider.generate_answer(request)
         except (ProviderError, NotImplementedError) as exc:
-            turn.update(answer_source="formatter_fallback", synthesis_error=type(exc).__name__)
+            turn["synthesis_error"] = type(exc).__name__
             raise
-        turn["answer_source"] = "llm"
+        turn["answer_template"] = result.answer
         return result
 
     def repair(request, invalid_plan, **kwargs):
@@ -138,7 +138,8 @@ def record_turn(service, question, conversation, field_selection, *, pace=None):
     start = perf_counter()
     try:
         response = scoped.run(question, conversation=conversation, field_selection=field_selection)
-        turn.update(kind=response.kind, answer=response.answer, options=list(response.clarification_options))
+        turn.update(kind=response.kind, answer=response.answer, answer_source=response.answer_source,
+                    options=list(response.clarification_options))
     except (GuardrailError, ExecutionError, ProviderError, QueryPlanValidationError,
             SchemaRetrievalError) as exc:
         turn.update(kind="error", error=type(exc).__name__, answer=None, options=[])

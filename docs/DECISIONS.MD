@@ -641,7 +641,7 @@ query-service/UI tests.
 
 ## D-029 — Use provider-grounded answer synthesis after execution
 
-Status: `Accepted for synthesis; assumption handling superseded by D-041` · Date: 2026-12-10
+Status: `Superseded by D-050` · Date: 2026-12-10
 
 Keep deterministic formatting as the factual boundary, then give the same
 configured provider an `AnswerRequest` containing the original user question,
@@ -758,7 +758,7 @@ Run each root question once through the production service with its normal provi
 
 ## D-041 — Supply dataset coverage to planning and complete short tables to synthesis
 
-Status: `Accepted` · Date: 2026-12-10
+Status: `Accepted for planning and formatting; synthesis inputs superseded by D-050` · Date: 2026-12-10
 
 The first live baseline exposed five preflight routing errors and seven incomplete breakdowns. A known coverage limit now earns a refusal. The planner receives the activity year and counties from the manifest and uses them as defaults when the user leaves scope open. SQL returns data rows, including an empty result when appropriate. A direct null check on a scope column can run because it introduces no year or county value.
 
@@ -841,6 +841,26 @@ per-run artifacts visible as untracked files.
 The tradeoff is that comparison output must be retained locally if it is needed
 later; use a new output directory for each live run and explicitly promote a
 reviewed run only when its artifacts should become part of the repository.
+
+## D-050 — Fill answer templates with SQLite values in the app
+
+Status: `Accepted` · Date: 2026-12-11
+
+Give the answer model the question, bound SQL filters, assumptions, and a
+layout describing the returned columns and row order. Keep the result values
+in the app. Require a placeholder for each result cell and fill the accepted
+template locally using the executed SQLite rows. Placeholders for bound
+filters let the model mention a year, cutoff, or other scope accurately.
+
+Sending a completed summary to the model lets it rewrite counts or transpose
+group values. The template preserves the model's ability to describe the
+requested metric while keeping number rendering deterministic. The model
+cannot compare hidden values, so an answer requiring a comparison should
+use the ordering or calculated fields produced by SQL. Empty, truncated, or
+oversized results and invalid templates use the deterministic formatter.
+
+See the [query lifecycle](ARCHITECTURE.MD#query-lifecycle) and
+[formatter tests](../tests/test_answer_formatter.py).
 
 ## Recording future decisions
 

@@ -42,8 +42,11 @@ In a second terminal, start the UI:
 streamlit run src/hmda_explorer/ui/app.py
 ```
 
-Ask a question such as: “How many applications resulted in loan originations
-in Los Angeles County?” The UI shows the answer, result rows, and generated SQL.
+Ask a question such as “How many applications resulted in loan originations
+in Los Angeles County?” The app fills a model-written answer template with
+SQLite values and shows the final answer, result rows, and generated SQL. It
+uses a deterministic summary when the template is missing or invalid, or
+when the results are empty, truncated, or too large to summarize in full.
 
 `CO_API_KEY` enables semantic schema retrieval. Without it, the app falls back
 to lexical field search. The API exposes `GET /health/live`,

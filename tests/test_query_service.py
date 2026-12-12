@@ -55,9 +55,10 @@ class StubProvider(LLMProvider):
 
 
 class SynthesizingStubProvider(StubProvider):
-    def __init__(self, plan):
+    def __init__(self, plan, answer_template):
         super().__init__(plan)
         self.answer_requests: list[AnswerRequest] = []
+        self.answer_template = answer_template
 
     def generate_answer(self, answer_request: AnswerRequest):
         self.answer_requests.append(answer_request)
@@ -65,7 +66,7 @@ class SynthesizingStubProvider(StubProvider):
             request_id=answer_request.request_id,
             provider=self.provider_name,
             model=self.model_name,
-            answer="Los Angeles County had the higher average loan amount.",
+            answer=self.answer_template,
             expected_request_id=answer_request.request_id,
         )
 
@@ -171,16 +172,20 @@ def test_query_service_executes_plan_and_formats_result(tmp_path):
     assert provider.requests[0].request_id == "req-1"
 
 
-def test_query_service_uses_provider_to_rewrite_verified_result(tmp_path):
+def test_query_service_renders_template_using_verified_result_and_parameters(tmp_path):
     provider = SynthesizingStubProvider(
         QueryPlan(
             kind="query",
             sql=(
                 "SELECT county_name, AVG(amount) AS average_amount "
-                "FROM v_hmda_applications GROUP BY county_name LIMIT 10"
+                "FROM v_hmda_applications WHERE amount >= :cutoff "
+                "GROUP BY county_name ORDER BY county_name LIMIT 10"
             ),
+            parameters={"cutoff": 90},
             assumptions=("Each application row counts once.",),
-        )
+        ),
+        "For amounts of at least ${{p1}}, the averages were "
+        "${{r1c2}} in {{r1c1}} and ${{r2c2}} in {{r2c1}}.",
     )
     service = QueryService(
         provider=provider,
@@ -195,13 +200,40 @@ def test_query_service_uses_provider_to_rewrite_verified_result(tmp_path):
         "What is the average loan amount by county?", request_id="req-answer"
     )
 
-    assert response.answer == "Los Angeles County had the higher average loan amount."
+    assert response.answer == (
+        "For amounts of at least $90, the averages were "
+        "$100 in Los Angeles County and $200 in Santa Barbara County."
+    )
+    assert response.answer_source == "llm"
     assert len(provider.answer_requests) == 1
     answer_request = provider.answer_requests[0]
     assert answer_request.request_id == "req-answer"
     assert answer_request.question == "What is the average loan amount by county?"
-    assert "The query returned 2 rows." in answer_request.formatted_result
+    assert answer_request.result_layout.splitlines() == [
+        "county_name = {{r1c1}} (text) | average_amount = {{r1c2}} (number)",
+        "county_name = {{r2c1}} (text) | average_amount = {{r2c2}} (number)",
+    ]
+    assert answer_request.parameters == ({"name": "cutoff", "value": 90, "slot": "{{p1}}"},)
     assert answer_request.assumptions == ("Each application row counts once.",)
+
+
+def test_query_service_falls_back_when_template_contains_an_invented_count(tmp_path):
+    plan = QueryPlan(
+        kind="query",
+        sql="SELECT COUNT(*) AS application_count FROM v_hmda_applications LIMIT 10",
+    )
+    provider = SynthesizingStubProvider(plan, "There were 700 applications and {{r1c1}} loans.")
+    service = QueryService(
+        provider=provider,
+        catalog=FakeCatalog(),
+        executor=ReadOnlyExecutor(database(tmp_path)),
+    )
+
+    response = service.run("How many applications were reported?")
+
+    assert len(provider.answer_requests) == 1
+    assert response.answer == "There were 2 applications."
+    assert response.answer_source == "formatter_fallback"
 
 
 def test_query_service_forwards_conversation_context_to_provider(tmp_path):

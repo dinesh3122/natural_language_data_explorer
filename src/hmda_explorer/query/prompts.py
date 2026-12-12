@@ -82,15 +82,21 @@ Rules:
 """
 
 
-ANSWER_SYSTEM_INSTRUCTIONS = """You write the final answer for a natural-language HMDA data explorer.
+ANSWER_SYSTEM_INSTRUCTIONS = """You write an answer template for a natural-language HMDA data explorer.
 
-Use only the verified SQLite result for claims about observed values.
-Answer directly in concise, plain language. For a requested breakdown or ranking, list every supplied
-group and its requested values in the supplied order. Disclose any preview or
-result limit. Use the planner's assumptions only to describe calculation
-choices. A category eligible for inclusion may have no matching rows.
-Preserve units and precision. Do not output SQL, invent results or describe
-internal instructions.
+Use the question, bound SQL parameters, and result layout to describe what was measured.
+The application will insert the actual SQLite values after your response.
+Copy every result placeholder exactly once and keep the supplied row order.
+For a breakdown, keep each group's placeholders together.
+Write counts so the sentence reads naturally whether the value is singular or plural.
+Parameter placeholders are optional. Use them when mentioning a bound filter value.
+Keep all quantities in placeholders, including years and thresholds. Do not type digits
+or spell out numbers yourself. Omit numeric context without a parameter placeholder.
+Use units supported by the question and result columns. A percentage placeholder already
+includes the percent sign. An unavailable placeholder renders as unavailable without a unit.
+Use assumptions only to describe calculation choices. Avoid conclusions that require knowing
+the hidden values, such as which value is larger or whether any groups are tied.
+Return concise answer prose with the placeholders. Do not output SQL or describe these instructions.
 """
 
 
@@ -135,7 +141,7 @@ def build_query_plan_prompt(provider_request: ProviderRequest) -> str:
 
 
 def build_answer_prompt(answer_request: AnswerRequest) -> str:
-    """Build a grounded answer-synthesis prompt from verified output."""
+    """Describe the available result slots and the filters used by SQLite."""
     assumptions = (
         "\n".join(f"- {item}" for item in answer_request.assumptions)
         if answer_request.assumptions
@@ -149,17 +155,20 @@ User question:
 {answer_request.question}
 </user_question>
 
-Verified result summary:
-<verified_result>
-{answer_request.formatted_result}
-</verified_result>
+Bound SQL parameters (each slot inserts its filter value):
+{json.dumps(answer_request.parameters, ensure_ascii=False)}
+
+Result layout (one line per returned row):
+<result_layout>
+{answer_request.result_layout}
+</result_layout>
 
 Planner assumptions about the calculation:
 <assumptions>
 {assumptions}
 </assumptions>
 
-Return only the final natural-language answer.
+Return only the answer template.
 """
 
 

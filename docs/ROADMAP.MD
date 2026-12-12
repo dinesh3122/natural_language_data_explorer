@@ -123,9 +123,9 @@ Status: `Complete`
 - Add liveness and readiness checks for API, database, schema, and LLM provider.
 - Expose the synchronous `POST /api/v1/query` route and stable error response
   shapes.
-- Add deterministic answer formatting and use the configured provider to rewrite
-  the verified summary into a concise natural-language answer, with the
-  deterministic formatter as fallback.
+- Add deterministic answer formatting and model-assisted phrasing. The current
+  path generates a template and fills it with SQLite results in the app, with
+  the deterministic formatter as fallback. See D-050.
 - Keep authentication out of the local take-home scope.
 
 Exit criteria met: the API can answer, clarify, refuse, and report dependency

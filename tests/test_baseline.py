@@ -50,7 +50,7 @@ def test_trace_distinguishes_synthesis_from_fallback():
         def generate_answer(self, request):
             if self.fail:
                 raise AnswerGenerationError("unavailable")
-            return SimpleNamespace(answer="Three applications were reported.")
+            return SimpleNamespace(answer="The application count was {{r1c1}}.")
 
     provider = Provider()
     executor = SimpleNamespace(execute=lambda q: ExecutionResult(("applications",), ((3,),), 1, False, 1))
@@ -60,6 +60,8 @@ def test_trace_distinguishes_synthesis_from_fallback():
     turn = record_turn(service, "How many applications?", (), None)
     assert turn["confidence"] == 1 and turn["execution"] == "succeeded"
     assert turn["answer_source"] == "llm" and turn["formatter_text"] != turn["answer"]
+    assert turn["answer_template"] == "The application count was {{r1c1}}."
+    assert turn["answer"] == "The application count was 3."
     provider.fail = True
     fallback = record_turn(service, "How many applications?", (), None)
     assert fallback["answer_source"] == "formatter_fallback"

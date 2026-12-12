@@ -1,3 +1,5 @@
+import pytest
+
 from hmda_explorer.query.answer_formatter import AnswerFormatter
 from hmda_explorer.query.executor import ExecutionResult
 
@@ -65,3 +67,46 @@ def test_preview_counts_only_whole_rows_and_distinguishes_executor_truncation():
     assert "group=A\ngroup=B" in answer and "group=C" not in answer
     assert "Additional rows were omitted by the result limit." in answer
     assert "Preview shows 0 of 3" in AnswerFormatter(max_row_text_chars=1).format(groups)
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        "There were {{r1c1}} applications.",
+        "The counts were {{r2c1}} and {{r1c1}}.",
+        "The counts were {{r1c1}}, {{r1c1}}, and {{r2c1}}.",
+        "The counts were {{r1c1}}, {{r2c1}}, and {{r3c1}}.",
+        "In {{p1}}, the counts were {{r1c1}} and {{r2c1}}.",
+        "The counts were {{r1c1}} and {{r2c1}}, with ten denials.",
+    ],
+)
+def test_template_rejects_unsupported_values_and_incomplete_or_reordered_rows(invalid):
+    prepared = AnswerFormatter().prepare_template(
+        result(["application_count"], [[0], [1001]]), {}
+    )
+
+    assert prepared is not None
+    assert prepared.render(invalid) is None
+    assert prepared.render("The counts were {{r1c1}} and {{r2c1}}.") == (
+        "The counts were 0 and 1,001."
+    )
+
+
+def test_template_preserves_percentage_units_and_distinguishes_null_from_zero():
+    prepared = AnswerFormatter().prepare_template(
+        result(["approval_percentage", "median_amount", "denials"], [[23.678, None, 0]]),
+        {"year": 2024},
+    )
+
+    assert prepared is not None
+    assert prepared.render(
+        "In {{p1}}, the rate was {{r1c1}}, the median was {{r1c2}}, "
+        "and the denial count was {{r1c3}}."
+    ) == "In 2024, the rate was 23.7%, the median was unavailable, and the denial count was 0."
+
+
+def test_template_skips_empty_truncated_and_oversized_results():
+    formatter = AnswerFormatter(max_row_text_chars=30)
+    assert formatter.prepare_template(result(["count"], []), {}) is None
+    assert formatter.prepare_template(result(["count"], [[5]], truncated=True), {}) is None
+    assert formatter.prepare_template(result(["count"], [[5], [6]]), {}) is None
